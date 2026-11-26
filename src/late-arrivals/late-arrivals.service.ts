@@ -6,12 +6,13 @@ import { AuthUser } from '../common/auth-user';
 import { addDays, dateOnly, dateStr, todayTehran } from '../common/dates';
 import { normalizeMobile } from '../common/phone';
 import { inScope, requireDormitory, requireUniversity } from '../common/scope';
-import { render, smsParts } from '../messaging/text';
+import { SYSTEM_TEMPLATES } from '../messaging/system-templates';
+import { persianDate, render, smsParts } from '../messaging/text';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateLateArrivalDto, ListLateArrivalsDto } from './dto/late-arrival.dto';
 
-/** Text of the SMS to the guardian ({{studentName}}, {{dormitoryName}}, {{count}}). */
-const GUARDIAN_SMS = 'اولیای محترم {{studentName}}، دانشجوی شما تاکنون {{count}} بار بدون عذر موجه با تأخیر وارد خوابگاه {{dormitoryName}} شده است. لطفاً در این‌باره با ایشان گفتگو فرمایید. مدیریت خوابگاه';
+/** Default text of the guardian SMS; the senior admin edits the real one in the message templates (key LATE_GUARDIAN). */
+const GUARDIAN_SMS = SYSTEM_TEMPLATES.find((t) => t.key === 'LATE_GUARDIAN')!.body;
 
 type GuardianSms = 'NOT_NEEDED' | 'NOT_YET' | 'SENT' | 'NO_GUARDIAN_PHONE' | 'ALREADY_SENT';
 
@@ -74,7 +75,8 @@ export class LateArrivalsService {
       this.prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { firstName: true, lastName: true } }),
     ]);
     const name = `${student.firstName} ${student.lastName}`.trim();
-    const body = render(GUARDIAN_SMS, { studentName: name, dormitoryName: dorm?.name ?? '', count: String(pending) });
+    const tpl = await this.prisma.messageTemplate.findFirst({ where: { universityId: student.universityId, key: 'LATE_GUARDIAN' }, select: { body: true } });
+    const body = render(tpl?.body ?? GUARDIAN_SMS, { studentName: name, dormitoryName: dorm?.name ?? '', count: String(pending), date: persianDate() });
 
     const sent = await this.prisma.$transaction(async (tx) => {
       // claim the records first: two simultaneous saves must not send twice

@@ -10,6 +10,12 @@ export type DeliveryState = 'DELIVERED' | 'FAILED' | 'PENDING';
 export interface ISmsProvider {
   readonly name: string;
   send(to: string, text: string): Promise<{ messageId: string }>;
+  /**
+   * Template (pattern-based) message: the text lives in a template approved in the provider's panel and only the
+   * token values are sent. Kavenegar calls this "verify/lookup" (اعتبارسنجی); it goes out on the service lines and
+   * needs no sender line number.
+   */
+  sendTemplate(to: string, template: string, tokens: string[]): Promise<{ messageId: string }>;
   getStatus(messageIds: string[]): Promise<Record<string, DeliveryState>>;
   /** Remaining credit in the provider's own unit (Rials for Kavenegar) or null when unknown. */
   getBalance(): Promise<number | null>;
@@ -21,7 +27,12 @@ export class LogSmsProvider implements ISmsProvider {
   private logger = new Logger('LogSmsProvider');
   private n = 0;
   async send(to: string, text: string) {
-    this.logger.log(`SMS to ${to.slice(0, 4)}***${to.slice(-3)} (${[...text].length} chars)`);
+    // test mode: nothing is sent; the whole text is logged so the message can be checked before Kavenegar is connected
+    this.logger.log(`[TEST MODE] SMS to ${to.slice(0, 4)}***${to.slice(-3)} (${[...text].length} chars): ${text}`);
+    return { messageId: `log-${Date.now()}-${this.n++}` };
+  }
+  async sendTemplate(to: string, template: string, tokens: string[]) {
+    this.logger.log(`[TEST MODE] template SMS to ${to.slice(0, 4)}***${to.slice(-3)} (template ${template}, ${tokens.length} token(s))`);
     return { messageId: `log-${Date.now()}-${this.n++}` };
   }
   async getStatus(ids: string[]) {
@@ -56,6 +67,16 @@ export class KavenegarSmsProvider implements ISmsProvider {
 
   async send(to: string, text: string) {
     const entries = await this.call('sms/send', { receptor: to, message: text, ...(this.sender ? { sender: this.sender } : {}) });
+    if (!entries[0]?.messageid) throw new Error('Kavenegar returned no message id');
+    return { messageId: String(entries[0].messageid) };
+  }
+
+  /** verify/lookup: token, token2 and token3 must not contain spaces, so spaces are replaced with underscores. */
+  async sendTemplate(to: string, template: string, tokens: string[]) {
+    if (tokens.length < 1 || tokens.length > 3) throw new Error('Kavenegar lookup needs 1 to 3 tokens');
+    const params: Record<string, string> = { receptor: to, template };
+    tokens.forEach((t, i) => { params[i === 0 ? 'token' : `token${i + 1}`] = t.replace(/\s+/g, '_'); });
+    const entries = await this.call('verify/lookup', params);
     if (!entries[0]?.messageid) throw new Error('Kavenegar returned no message id');
     return { messageId: String(entries[0].messageid) };
   }

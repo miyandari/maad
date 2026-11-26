@@ -1,0 +1,24 @@
+[Unit]
+Description=MAD (dormitory management) backend
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=mad
+Group=mad
+WorkingDirectory=/opt/mad/app
+EnvironmentFile=/opt/mad/app/.env
+Environment=NODE_OPTIONS=--max-old-space-size=2048
+ExecStart=/usr/bin/node dist/main
+Restart=always
+RestartSec=3
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/mad
+
+[Install]
+WantedBy=multi-user.target

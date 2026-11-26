@@ -1,15 +1,19 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../common/auth-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequireFeature } from '../common/decorators/features.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ForbiddenException } from '@nestjs/common';
-import { BoardQueryDto, CreateMessageTemplateDto, ListBatchesDto, ListInboxDto, SendMessageDto } from './dto/messaging.dto';
+import { BoardQueryDto, CreateMessageTemplateDto, ListBatchesDto, ListInboxDto, SendMessageDto, UpdateMessageTemplateDto } from './dto/messaging.dto';
 import { MessagingService } from './messaging.service';
 
 const uuid = new ParseUUIDPipe();
-const SENDERS = [Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR];
+// who may send: system manager -> staff & council; supervisor -> own attendants/service staff/residents/council; attendant -> own residents; counseling office -> psychologists
+const SENDERS = [Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.COUNSELING];
+const TEMPLATE_READERS = [...SENDERS, Role.SENIOR_ADMIN];
+// employees who can receive in-app messages
+const RECEIVERS = [Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF, Role.PSYCHOLOGIST, Role.HEALTH_LIAISON, Role.FACILITIES];
 
 @Controller('messages')
 @RequireFeature('messaging')
@@ -38,20 +42,26 @@ export class MessagingController {
   }
 
   // ---- templates ----
-  @Post('templates') @Roles(...SENDERS)
+  @Post('templates') @Roles(Role.SENIOR_ADMIN)
   createTemplate(@CurrentUser() u: AuthUser, @Body() dto: CreateMessageTemplateDto) { return this.svc.createTemplate(u, dto); }
 
-  @Get('templates') @Roles(...SENDERS)
+  @Get('variables') @Roles(...TEMPLATE_READERS)
+  variables() { return this.svc.variables(); }
+
+  @Patch('templates/:id') @Roles(Role.SENIOR_ADMIN)
+  updateTemplate(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: UpdateMessageTemplateDto) { return this.svc.updateTemplate(u, id, dto); }
+
+  @Get('templates') @Roles(...TEMPLATE_READERS)
   templates(@CurrentUser() u: AuthUser) { return this.svc.listTemplates(u); }
 
-  @Delete('templates/:id') @Roles(...SENDERS)
+  @Delete('templates/:id') @Roles(Role.SENIOR_ADMIN)
   deleteTemplate(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) { return this.svc.deleteTemplate(u, id); }
 
   // ---- in-app ----
-  @Get('inbox') @Roles(Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF)
+  @Get('inbox') @Roles(...RECEIVERS)
   inbox(@CurrentUser() u: AuthUser, @Query() q: ListInboxDto) { return this.svc.inbox(u, q); }
 
-  @Post('inbox/:id/read') @HttpCode(200) @Roles(Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF)
+  @Post('inbox/:id/read') @HttpCode(200) @Roles(...RECEIVERS)
   markRead(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) { return this.svc.markRead(u, id); }
 
   @Get('board') @Roles(Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF, Role.SYSTEM_MANAGER)

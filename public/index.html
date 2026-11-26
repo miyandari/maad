@@ -157,7 +157,8 @@ nav button.sub.hide{display:none}
 .frow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px}
 .frow label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
 .frow input,.frow select{height:36px;width:auto;min-width:150px}
-.frow input[type=datetime-local]{min-width:230px}
+.frow .jdt{display:inline-flex;gap:6px;align-items:center}
+.frow .jdt .jd{display:inline-block;width:150px}
 .frow input.wide{min-width:320px}
 th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var(--pri)}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
@@ -165,6 +166,13 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
 .filters input,.filters select{height:36px;width:auto;min-width:150px}
 .pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:12px}
 .kb-btn{font-size:18px;line-height:1;padding:2px 10px;min-width:36px}
+.pick{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px;max-width:560px}
+.pick .list{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.pick label{display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 4px}
+.vchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.vchips button{font-size:12px}
+.msgbox{width:100%;max-width:640px;min-height:110px}
+.sendinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
 @media(max-width:800px){
   nav button.ng{display:none}nav button.sub{padding-right:12px}nav button.sub.hide{display:block}
   .shell{flex-direction:column;padding:12px;gap:12px}
@@ -174,6 +182,17 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
   .grid{grid-template-columns:repeat(2,1fr)}
   .form,.modal .form{grid-template-columns:1fr}
   .stat b{font-size:20px}
+  /* phones: the page itself must never scroll sideways; wide tables scroll inside their own box */
+  .shell{align-items:stretch}
+  main{width:100%;max-width:100%}
+  .card{padding:14px;min-width:0}
+  .tw{max-width:100%}
+  th,td{padding:6px 8px}
+  .filters label,.frow label{flex:1 1 100%}
+  .filters input,.filters select,.frow input,.frow select,.frow input.wide{min-width:0;width:100%}
+  .frow .jdt .jd,.jd.jd-sm,.jd.jd-md{width:100%}
+  .frow .jdt{display:flex;width:100%}
+  .pick,.msgbox{max-width:100%}
 }
 </style>
 </head>
@@ -780,6 +799,14 @@ async function pUsers(box) {
       ["ویرایش", () => editUserModal(u, roles)],
       ["ریست رمز", () => modal("رمز جدید برای " + fullName(u), [{ name: "newPassword", label: "رمز جدید (حداقل ۶ کاراکتر)", required: true, ltr: true }], "ثبت",
         async (d) => { await api("POST", `/users/${u.id}/reset-password`, d); toast("رمز تغییر کرد و قفل حساب (در صورت وجود) برداشته شد"); })],
+      ...(me.role === "SENIOR_ADMIN" || (me.role === "SYSTEM_MANAGER" && (me.permissions || []).includes("sms.send")) ? [[
+        (u.permissions || []).includes("sms.send") ? "گرفتن دسترسی ارسال پیامک" : "دادن دسترسی ارسال پیامک",
+        async () => {
+          const has = (u.permissions || []).includes("sms.send");
+          const next = has ? (u.permissions || []).filter((x) => x !== "sms.send") : [...(u.permissions || []), "sms.send"];
+          await api("PATCH", `/users/${u.id}/permissions`, { permissions: next });
+          toast(has ? "دسترسی ارسال پیامک گرفته شد" : "دسترسی ارسال پیامک داده شد؛ کاربر یک بار صفحه را تازه کند"); reload();
+        }]] : []),
       [u.isActive ? "غیرفعال کردن" : "فعال کردن", async () => { await api("PATCH", `/users/${u.id}/active`, { isActive: !u.isActive }); reload(); }, u.isActive ? "danger" : ""],
     ];
     if (bound.includes(u.role)) {
@@ -797,7 +824,7 @@ async function pUsers(box) {
     { h: "نوع استخدام", k: "employmentType", f: (u) => u.employmentType ? t("employment", u.employmentType) : "—" },
     { h: "موبایل", f: (u) => u.phone || "—" },
     { h: "خوابگاه", k: "dormitory", f: (u) => u.dormitoryId ? (dormName[u.dormitoryId] || "اختصاص‌یافته") : "—" },
-    { h: "وضعیت", k: "isActive", f: (u) => tag(u.isActive ? "فعال" : "غیرفعال", u.isActive ? "ok" : "bad") },
+    { h: "وضعیت", k: "isActive", f: (u) => [tag(u.isActive ? "فعال" : "غیرفعال", u.isActive ? "ok" : "bad"), (u.permissions || []).includes("sms.send") ? tag("مجاز به پیامک", "ok") : null] },
     { h: "", f: rowMenu },
   ];
   const draw = async () => {
@@ -1242,6 +1269,223 @@ function getFix() {
 }
 const withFix = async (body) => { const loc = await getFix(); return loc ? { ...body, location: loc } : body; };
 
+/* ---------- messaging: send (log/SMS + in-app), history, templates, inbox ---------- */
+const MSG_STATUS = { SCHEDULED: ["زمان‌بندی‌شده", "warn"], QUEUED: ["در صف ارسال", "warn"], COMPLETED: ["انجام‌شده", "ok"], CANCELLED: ["لغوشده", "bad"] };
+const AUD_TYPE = { STAFF: "کارکنان", RESIDENTS: "دانشجویان", COUNCIL: "شورای صنفی" };
+const smsPartsOf = (x) => { const n = [...x].length; if (!n) return 0; const u = /[^\x00-\x7F]/.test(x); return n <= (u ? 70 : 160) ? 1 : Math.ceil(n / (u ? 67 : 153)); };
+
+/** Searchable checklist: `selected` is a Set of values that the user edits. */
+function pickList(items, selected, onChange) {
+  const search = h("input", { type: "search", placeholder: "جستجو…" });
+  const count = h("span", { class: "muted" });
+  const list = h("div", { class: "list" });
+  const draw = () => {
+    const q = search.value.trim();
+    const shown = items.filter((i) => !q || i.label.includes(q));
+    list.replaceChildren(...shown.map((i) => {
+      const cb = h("input", { type: "checkbox" });
+      cb.checked = selected.has(i.value);
+      cb.addEventListener("change", () => { cb.checked ? selected.add(i.value) : selected.delete(i.value); count.textContent = num(selected.size) + " انتخاب‌شده"; onChange && onChange(); });
+      return h("label", {}, cb, i.label);
+    }));
+    if (!shown.length) list.append(h("span", { class: "muted" }, "موردی پیدا نشد."));
+    count.textContent = num(selected.size) + " انتخاب‌شده";
+  };
+  search.addEventListener("input", draw);
+  const all = () => { items.filter((i) => !search.value.trim() || i.label.includes(search.value.trim())).forEach((i) => selected.add(i.value)); draw(); onChange && onChange(); };
+  const none = () => { selected.clear(); draw(); onChange && onChange(); };
+  draw();
+  return h("div", { class: "pick" }, h("div", { class: "row" }, search, h("button", { type: "button", class: "btn sm ghost", onclick: all }, "انتخاب همه‌ی نمایش‌داده‌شده"), h("button", { type: "button", class: "btn sm ghost", onclick: none }, "پاک کردن"), count), list);
+}
+
+async function pMsgCompose(box) {
+  const role = me.role;
+  const TARGET_ROLES = {
+    SYSTEM_MANAGER: ["DORM_SUPERVISOR", "ATTENDANT", "SERVICE_STAFF", "HEALTH_LIAISON", "PSYCHOLOGIST", "FACILITIES"],
+    DORM_SUPERVISOR: ["ATTENDANT", "SERVICE_STAFF"], COUNSELING: ["PSYCHOLOGIST"],
+  };
+  const types = [];
+  if (TARGET_ROLES[role]) types.push(["STAFF", "کارکنان"]);
+  if (role === "DORM_SUPERVISOR" || role === "ATTENDANT") types.push(["RESIDENTS", "دانشجویان"]);
+  if (role === "SYSTEM_MANAGER" || role === "DORM_SUPERVISOR") types.push(["COUNCIL", "نمایندگان شورای صنفی"]);
+  const isMgr = role === "SYSTEM_MANAGER";
+  const [tpls, vars, bal, dorms, roster] = await Promise.all([
+    api("GET", "/messages/templates"), api("GET", "/messages/variables"), api("GET", "/messages/sms-balance").catch(() => null),
+    isMgr ? api("GET", "/dormitories?limit=100").then((r) => r.items) : Promise.resolve([]),
+    (role === "DORM_SUPERVISOR" || role === "ATTENDANT") && me.dormitoryId ? api("GET", `/dormitories/${me.dormitoryId}/attendance`).then((r) => r.items) : Promise.resolve([]),
+  ]);
+  const S = { type: types[0][0], dormitoryId: "", roles: new Set(TARGET_ROLES[role] || []), workersOnly: false, mode: "ALL", picked: new Set(), buildings: new Set(), rooms: new Set() };
+  const audBox = h("div"), prevBox = h("div");
+  const inApp = h("input", { type: "checkbox" }), sms = h("input", { type: "checkbox" });
+  const body = h("textarea", { class: "msgbox", maxlength: 1000, placeholder: "متن پیام…" });
+  const counter = h("span", { class: "muted" });
+  const when = jdatetime(""), tplSel = h("select", {}, h("option", { value: "" }, "بدون قالب"), tpls.map((x) => h("option", { value: x.id }, x.name)));
+  const upd = () => { counter.textContent = `${num([...body.value].length)} نویسه — حدود ${num(smsPartsOf(body.value))} بخش پیامک`; };
+  body.addEventListener("input", upd); upd();
+  tplSel.addEventListener("change", () => { const x = tpls.find((q) => q.id === tplSel.value); if (x) { body.value = x.body; upd(); } });
+  const defaults = () => { inApp.checked = S.type === "STAFF"; sms.checked = true; };
+  defaults();
+
+  const staffUsers = async () => {
+    const out = [];
+    for (const r of S.roles) {
+      const p = new URLSearchParams({ limit: 100, role: r });
+      if (S.dormitoryId) p.set("dormitoryId", S.dormitoryId);
+      try { (await api("GET", "/users?" + p.toString())).items.filter((u) => u.isActive).forEach((u) => out.push({ value: u.id, label: `${fullName(u)} — ${t("role", u.role)}${u.isStudentWorker ? " (کار دانشجویی)" : ""}` })); } catch { /* not allowed or offline */ }
+    }
+    return out;
+  };
+  const drawAud = async () => {
+    audBox.replaceChildren();
+    const row = [];
+    if (types.length > 1) row.push(filterSelect("گروه گیرندگان", S.type, types.map(([v, l]) => ({ value: v, label: l })), (v) => { S.type = v || types[0][0]; S.mode = "ALL"; S.picked.clear(); defaults(); drawAud(); }, "—"));
+    if (isMgr && S.type !== "RESIDENTS") row.push(filterSelect("خوابگاه", S.dormitoryId, dorms.map((d) => ({ value: d.id, label: d.name })), (v) => { S.dormitoryId = v; S.picked.clear(); drawAud(); }, "همه‌ی خوابگاه‌ها"));
+    audBox.append(h("div", { class: "filters" }, row));
+    if (S.type === "STAFF") {
+      const roles = TARGET_ROLES[role];
+      if (roles.length > 1) audBox.append(h("div", { class: "row" }, h("b", {}, "نقش‌ها: "), roles.map((r) => {
+        const cb = h("input", { type: "checkbox" }); cb.checked = S.roles.has(r);
+        cb.addEventListener("change", () => { cb.checked ? S.roles.add(r) : S.roles.delete(r); S.picked.clear(); drawAud(); });
+        return h("label", { class: "chk" }, cb, t("role", r));
+      })));
+      if (S.roles.has("ATTENDANT")) {
+        const w = h("input", { type: "checkbox" }); w.checked = S.workersOnly;
+        w.addEventListener("change", () => { S.workersOnly = w.checked; });
+        audBox.append(h("label", { class: "chk" }, w, "از متصدیان فقط کار دانشجویی"));
+      }
+    }
+    if (S.type !== "COUNCIL") {
+      const modes = [["ALL", "همه‌ی گروه"], ["PICK", "انتخاب تکی / چندنفره"]];
+      if (S.type === "RESIDENTS") modes.splice(1, 0, ["ROOMS", "بر اساس ساختمان و اتاق"]);
+      audBox.append(filterSelect("روش انتخاب", S.mode, modes.map(([v, l]) => ({ value: v, label: l })), (v) => { S.mode = v || "ALL"; S.picked.clear(); drawAud(); }, "—"));
+      if (S.mode === "PICK") {
+        const items = S.type === "STAFF" ? await staffUsers() : roster.map((r) => ({ value: r.studentId, label: `${r.building} / اتاق ${r.room} — ${r.firstName} ${r.lastName}` }));
+        audBox.append(pickList(items, S.picked));
+      }
+      if (S.mode === "ROOMS") {
+        const bl = [...new Map(roster.map((r) => [r.buildingId, r.building])).entries()].map(([value, label]) => ({ value, label }));
+        const rl = [...new Map(roster.map((r) => [r.roomId, `${r.building} / اتاق ${r.room}`])).entries()].map(([value, label]) => ({ value, label }));
+        audBox.append(h("p", { class: "muted" }, "ساختمان‌ها (اختیاری):"), pickList(bl, S.buildings), h("p", { class: "muted" }, "اتاق‌ها:"), pickList(rl, S.rooms));
+      }
+    }
+  };
+  const audience = () => {
+    const a = { type: S.type };
+    if (isMgr && S.type !== "RESIDENTS" && S.dormitoryId) a.dormitoryIds = [S.dormitoryId];
+    if (S.type === "STAFF") {
+      if (!S.roles.size) throw new Error("حداقل یک نقش را انتخاب کنید");
+      a.roles = [...S.roles];
+      if (S.workersOnly && S.roles.has("ATTENDANT")) a.studentWorkersOnly = true;
+      if (S.mode === "PICK") { if (!S.picked.size) throw new Error("افراد را انتخاب کنید"); a.userIds = [...S.picked]; }
+    } else if (S.type === "RESIDENTS") {
+      if (S.mode === "PICK") { if (!S.picked.size) throw new Error("دانشجویان را انتخاب کنید"); a.studentIds = [...S.picked]; }
+      if (S.mode === "ROOMS") { if (!S.buildings.size && !S.rooms.size) throw new Error("ساختمان یا اتاق را انتخاب کنید"); if (S.buildings.size) a.buildingIds = [...S.buildings]; if (S.rooms.size) a.roomIds = [...S.rooms]; }
+    }
+    return a;
+  };
+  const payload = () => {
+    if (!body.value.trim()) throw new Error("متن پیام را بنویسید");
+    if (!inApp.checked && !sms.checked) throw new Error("حداقل یک روش ارسال (پیامک یا درون‌برنامه) را انتخاب کنید");
+    const d = { inApp: inApp.checked, sms: sms.checked, body: body.value.trim(), audience: audience() };
+    if (when.value) d.scheduledAt = new Date(when.value + ":00+03:30").toISOString();
+    return d;
+  };
+  const showPreview = (r) => prevBox.replaceChildren(card("پیش‌نمایش ارسال",
+    h("div", { class: "sendinfo" }, [["کل گیرندگان", r.totalRecipients], ["پیامک به", r.smsRecipients], ["بدون شماره‌ی معتبر", r.withoutValidPhone], ["انصراف از پیامک", r.optedOut], ["بخش‌های پیامک", r.smsParts],
+      ...(r.estimatedCost != null ? [["هزینه‌ی برآوردی (ریال)", r.estimatedCost]] : []), ...(r.dailyLimit != null ? [["سقف روزانه", `${num(r.dailyUsed)} از ${num(r.dailyLimit)}`]] : [])]
+      .map(([k, v]) => h("div", { class: "stat" }, h("b", {}, typeof v === "number" ? num(v) : v), h("span", {}, k)))),
+    h("p", { class: "muted" }, "نمونه‌ی متن برای اولین گیرنده:"), h("p", { style: "white-space:pre-wrap" }, r.sample)));
+
+  const permOk = !me.permissions || me.permissions.includes("sms.send");
+  box.append(card("ارسال پیام",
+    bal && bal.provider === "log" ? h("p", { class: "muted", style: "color:var(--warn,#b45309)" }, "حالت آزمایشی: پیامک‌ها به گوشی نمی‌رسند و فقط (با متن کامل) در لاگ سرور ثبت می‌شوند. بعد از اتصال کاوه‌نگار ارسال واقعی می‌شود.") : null,
+    !permOk ? h("p", { class: "muted", style: "color:var(--bad,#b91c1c)" }, "دسترسی «ارسال پیامک» برای شما فعال نیست؛ فقط پیام درون‌برنامه‌ای می‌توانید بفرستید. از مدیر سیستم بخواهید آن را فعال کند.") : null,
+    audBox,
+    h("div", { class: "filters" }, filterSelect("قالب آماده", "", tpls.map((x) => ({ value: x.id, label: x.name })), (v) => { const x = tpls.find((q) => q.id === v); if (x) { body.value = x.body; upd(); } }, "بدون قالب")),
+    h("div", {}, body), counter,
+    h("div", { class: "vchips" }, h("span", { class: "muted" }, "درج متغیر: "), vars.general.map((v) => h("button", { type: "button", class: "btn sm ghost", title: v.label, onclick: () => {
+      const a = body.selectionStart ?? body.value.length, b = body.selectionEnd ?? a, ins = `{{${v.key}}}`;
+      body.value = body.value.slice(0, a) + ins + body.value.slice(b); body.focus(); body.selectionStart = body.selectionEnd = a + ins.length; upd();
+    } }, v.label))),
+    h("p", { class: "muted" }, "متغیرها هنگام ارسال برای هر گیرنده جایگزین می‌شوند؛ مثلاً «{{fullName}} عزیز» برای هر نفر نام خودش را می‌گذارد."),
+    h("div", { class: "row" }, h("label", { class: "chk" }, sms, "پیامک"), h("label", { class: "chk" }, inApp, "پیام درون‌برنامه‌ای")),
+    h("div", { class: "filters" }, h("label", {}, "ارسال در زمان مشخص (اختیاری؛ خالی = همین حالا)", when)),
+    h("div", { class: "row" },
+      act("پیش‌نمایش", async () => { showPreview(await api("POST", "/messages/preview", payload())); }, "ghost"),
+      act("ارسال پیام", async () => {
+        const d = payload();
+        const r = await api("POST", "/messages/preview", d);
+        if (!confirm(`این پیام برای ${num(r.totalRecipients)} نفر ارسال شود؟` + (d.sms ? ` (پیامک: ${num(r.smsRecipients)} نفر)` : ""))) return;
+        const res = await api("POST", "/messages", d);
+        toast(res.status === "SCHEDULED" ? "پیام زمان‌بندی شد" : "پیام ثبت شد");
+        body.value = ""; tplSel.value = ""; when.value = ""; upd(); prevBox.replaceChildren();
+      }, "ok"))));
+  box.append(prevBox);
+  await drawAud();
+}
+
+async function pMsgHistory(box) {
+  const holder = h("div");
+  const detail = async (id) => {
+    const r = await api("GET", `/messages/batches/${id}`);
+    const SMS = { NONE: "بدون پیامک", PENDING: "در انتظار", SENDING: "در حال ارسال", SENT: "ارسال‌شده", DELIVERED: "تحویل‌شده", FAILED: "ناموفق" };
+    const overlay = h("div", { class: "overlay" });
+    overlay.append(h("div", { class: "modal" }, h("h3", {}, "جزئیات پیام"),
+      h("p", { style: "white-space:pre-wrap" }, r.batch.body),
+      h("p", { class: "muted" }, "وضعیت پیامک: " + (Object.entries(r.sms).map(([k, v]) => `${SMS[k] || k}: ${num(v)}`).join(" · ") || "—")),
+      r.failures.length ? table([{ h: "گیرنده", f: (x) => x.name }, { h: "شماره", f: (x) => x.phone || "—" }, { h: "علت", f: (x) => ({ NO_VALID_PHONE: "شماره‌ی معتبر ندارد", OPTED_OUT: "انصراف از پیامک", CANCELLED: "لغو شد" }[x.error] || x.error || "—") }], r.failures) : null,
+      h("button", { class: "btn ghost", onclick: () => overlay.remove() }, "بستن")));
+    document.body.append(overlay);
+  };
+  const draw = async () => {
+    const r = await api("GET", "/messages/batches?limit=50");
+    holder.replaceChildren(table([
+      { h: "زمان", f: (x) => fmt(x.createdAt) }, { h: "فرستنده", f: (x) => `${x.senderName} (${t("role", x.senderRole)})` },
+      { h: "گیرندگان", f: (x) => `${AUD_TYPE[x.audience?.type] || "—"}${x.audience?.roles?.length ? ": " + x.audience.roles.map((q) => t("role", q)).join("، ") : ""} — ${num(x.totalRecipients)} نفر` },
+      { h: "متن", f: (x) => h("span", { title: x.body }, x.body.length > 60 ? x.body.slice(0, 60) + "…" : x.body) },
+      { h: "کانال", f: (x) => [x.sms ? "پیامک" : null, x.inApp ? "درون‌برنامه" : null].filter(Boolean).join(" + ") },
+      { h: "وضعیت", f: (x) => [tag(...(MSG_STATUS[x.status] || [x.status, ""])), x.scheduledAt && x.status === "SCHEDULED" ? h("span", { class: "muted" }, " " + fmt(x.scheduledAt)) : null] },
+      { h: "", f: (x) => [act("جزئیات", () => detail(x.id), "ghost"), x.status === "SCHEDULED" || x.status === "QUEUED" ? act("لغو", async () => { if (confirm("ارسال این پیام لغو شود؟")) { await api("POST", `/messages/batches/${x.id}/cancel`); toast("لغو شد"); draw(); } }, "bad") : null] },
+    ], r.items, "هنوز پیامی ارسال نشده است."));
+  };
+  box.append(card("پیام‌های ارسال‌شده", holder));
+  await draw();
+}
+
+async function pMsgTemplates(box) {
+  const [list, vars] = await Promise.all([api("GET", "/messages/templates"), api("GET", "/messages/variables")]);
+  const help = (arr) => arr.map((v) => `{{${v.key}}} = ${v.label}`).join(" · ");
+  box.append(card("قالب جدید",
+    h("p", { class: "muted" }, "قالب‌ها را مدیر ارشد تعریف می‌کند و فرستندگان (مدیر سیستم، سرپرست، متصدی، اداره مشاوره) هنگام ارسال پیام انتخاب می‌کنند."),
+    h("p", { class: "muted" }, "متغیرها: " + help(vars.general)),
+    formEl([{ name: "name", label: "نام قالب", required: true }, { name: "body", label: "متن قالب (حداکثر ۱۰۰۰ نویسه)", type: "textarea", required: true }], "ثبت قالب",
+      async (d) => { await api("POST", "/messages/templates", d); toast("قالب ثبت شد"); reload(); })));
+  box.append(card("قالب‌ها", table([
+    { h: "نام", f: (x) => x.name + (x.key ? " " : "") }, { h: "نوع", f: (x) => x.key ? tag("خودکار سیستم", "warn") : "عمومی" },
+    { h: "متن", f: (x) => h("span", { style: "white-space:pre-wrap;display:block;min-width:260px" }, x.body) },
+    { h: "متغیرهای مجاز", f: (x) => x.key ? h("span", { class: "muted", style: "white-space:normal;display:block;min-width:200px" }, help(vars.automatic.find((a) => a.key === x.key)?.variables || [])) : "عمومی" },
+    { h: "", f: (x) => [act("ویرایش", () => modal("ویرایش «" + x.name + "»", [
+      ...(x.key ? [] : [{ name: "name", label: "نام قالب", required: true, value: x.name }]),
+      { name: "body", label: "متن", type: "textarea", required: true, value: x.body },
+    ], "ذخیره", async (d) => { await api("PATCH", `/messages/templates/${x.id}`, d); toast("ذخیره شد"); reload(); })),
+      x.key ? null : act("حذف", async () => { if (confirm("این قالب حذف شود؟")) { await api("DELETE", `/messages/templates/${x.id}`); reload(); } }, "bad")] },
+  ], list, "قالبی تعریف نشده است.")));
+}
+
+async function pInbox(box) {
+  const holder = h("div");
+  const draw = async () => {
+    const r = await api("GET", "/messages/inbox?limit=50");
+    holder.replaceChildren(table([
+      { h: "زمان", f: (x) => fmt(x.createdAt) }, { h: "از", f: (x) => x.batch?.senderName || "—" },
+      { h: "پیام", f: (x) => h("span", { style: "white-space:pre-wrap;display:block;min-width:260px;font-weight:" + (x.readAt ? "400" : "700") }, x.renderedBody) },
+      { h: "", f: (x) => x.readAt ? tag("خوانده‌شده", "ok") : act("خواندم", async () => { await api("POST", `/messages/inbox/${x.id}/read`); draw(); }, "ghost") },
+    ], r.items, "پیامی ندارید."));
+  };
+  box.append(card("صندوق پیام", holder));
+  await draw();
+}
+
 /* ---------- late arrival of residents (تأخیر در ورود): excused / unexcused; guardian SMS after 3 unexcused ---------- */
 async function pLateArrivals(box) {
   const isMgr = me.role === "SYSTEM_MANAGER" || me.role === "SENIOR_ADMIN";
@@ -1281,7 +1525,7 @@ async function pLateArrivals(box) {
     find.addEventListener("input", fill); fill();
     const kind = h("select", {}, h("option", { value: "UNEXCUSED" }, "غیرموجه"), h("option", { value: "EXCUSED" }, "موجه"));
     const day = jdate(""); day.classList.add("jd-sm");
-    const at = h("input", { type: "datetime-local" });
+    const at = jdatetime("");
     const reason = h("input", { type: "text", maxlength: 300, placeholder: "علت (اختیاری)" });
     box.append(card("ثبت تأخیر در ورود",
       h("p", { class: "muted" }, "اگر دانشجو دیر وارد خوابگاه شد، نوع تأخیر را مشخص کنید. موجه: مثلاً بیماری یا هماهنگ‌شده. غیرموجه: بدون هماهنگی. تأخیر غیرموجه برای هر دانشجو شمارش می‌شود و با هر سومین مورد، پیامک به اولیا می‌رود."),
@@ -1291,7 +1535,7 @@ async function pLateArrivals(box) {
         if (!sel.value) throw new Error("دانشجو را انتخاب کنید");
         const body = { studentId: sel.value, kind: kind.value };
         if (day.value) body.date = day.value;
-        if (at.value) body.arrivedAt = new Date(at.value).toISOString();
+        if (at.value) body.arrivedAt = new Date(at.value + ":00+03:30").toISOString();
         if (reason.value.trim()) body.reason = reason.value.trim();
         const r = await api("POST", "/late-arrivals", body);
         if (r.guardianSms === "SENT") toast("ثبت شد؛ پیامک به اولیای دانشجو ارسال شد");
@@ -1408,7 +1652,7 @@ async function pLeaves(box) {
     const kind = h("select", {}, opts("leaveKind").map((o) => h("option", { value: o.value }, o.label)));
     const dFrom = jdate(""), dTo = jdate("");
     dFrom.classList.add("jd-md"); dTo.classList.add("jd-md");
-    const tFrom = h("input", { type: "datetime-local" }), tTo = h("input", { type: "datetime-local" });
+    const tFrom = jdatetime(""), tTo = jdatetime("");
     const reason = h("input", { type: "text", class: "wide", maxlength: 500, placeholder: "دلیل (اختیاری)" });
     const labDF = h("label", {}, "از تاریخ", dFrom), labDT = h("label", {}, "تا تاریخ (خالی = همان روز)", dTo);
     const labHF = h("label", {}, "از (تاریخ و ساعت)", tFrom), labHT = h("label", {}, "تا (تاریخ و ساعت)", tTo);
@@ -1427,7 +1671,7 @@ async function pLeaves(box) {
             body.endsAt = new Date(to + "T23:59:59+03:30").toISOString();
           } else {
             if (!tFrom.value || !tTo.value) throw new Error("ساعت شروع و پایان را وارد کنید");
-            body.startsAt = new Date(tFrom.value).toISOString(); body.endsAt = new Date(tTo.value).toISOString();
+            body.startsAt = new Date(tFrom.value + ":00+03:30").toISOString(); body.endsAt = new Date(tTo.value + ":00+03:30").toISOString();
           }
           if (reason.value.trim()) body.reason = reason.value.trim();
           await api("POST", "/leaves", body); toast("درخواست ثبت شد"); reload();
@@ -2308,14 +2552,15 @@ async function pModelRoom(box) {
 const DASH = ["dash", "داشبورد", pDash];
 const MENUS = {
   SUPER_ADMIN: [DASH, ["unis", "دانشگاه‌ها و مدیران ارشد", pUnis], ["sys", "وضعیت سیستم", pSystem], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections]],
-  SENIOR_ADMIN: [DASH, ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves]],
+  SENIOR_ADMIN: [DASH, ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates]],
   SYSTEM_MANAGER: [DASH,
     { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["work", "کارکرد ماهانه", pWork], ["shiftact", "فعالیت در شیفت", pShiftActivity], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
     { group: "دانشجویان", items: [["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
     { group: "مدیریت شیفت", items: [["shifts", "شیفت‌ها", pShifts], ["shiftcfg", "تنظیمات شیفت و تعطیلات", pShiftSettings]] },
     { group: "خوابگاه‌ها", items: [["dorms", "خوابگاه‌ها", pDorms], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["esc", "گزارش‌های ارجاعی", pEscalated], ["pv", "برنامه حضور روانشناس", pVisits]] },
     { group: "بهداشت خوابگاه", items: [["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
-    { group: "اتاق نمونه", items: [["mrc", "معیارهای اتاق نمونه", pModelCriteria], ["mrs", "اتاق‌های نمونه", pModelSelections]] }],
+    { group: "اتاق نمونه", items: [["mrc", "معیارهای اتاق نمونه", pModelCriteria], ["mrs", "اتاق‌های نمونه", pModelSelections]] },
+    { group: "پیام‌رسانی", items: [["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory]] }],
   DORM_SUPERVISOR: [DASH,
     { group: "تعاریف پایه", items: [["struct", "ساختمان و اتاق‌ها", pStructure], ["students", "دانشجویان", pStudents]] },
     { group: "مدیریت کارکنان", items: [["staff", "کارکنان", pUsers], ["work", "کارکرد ماهانه", pWork], ["shiftact", "فعالیت در شیفت", pShiftActivity], ["leaves", "مرخصی‌ها", pLeaves], ["shifts", "شیفت‌های متصدیان", pShifts], ["clr", "چک‌لیست‌های خدمات", pChecklistReview]] },
@@ -2327,15 +2572,16 @@ const MENUS = {
     ["mr", "امتیازدهی اتاق نمونه", pModelRoom],
     { group: "اداره مشاوره", items: [["refs", "ارجاع به مشاوره", pReferrals], ["pv", "برنامه حضور روانشناسان", pVisits]] },
     { group: "بهداشت خوابگاه", items: [["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
+    { group: "پیام‌رسانی", items: [["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory], ["inbox", "صندوق پیام", pInbox]] },
     ["pres", "حضور من", pPresence]],
-  ATTENDANT: [DASH, ["att", "حضور و غیاب", pAttendance], ["late", "تأخیر ورود دانشجو", pLateArrivals], ["reports", "گزارش‌ها", pReports], ["refs", "ارجاع به مشاوره", pReferrals], ["pv", "برنامه حضور روانشناس", pVisits], ["shifts", "شیفت‌های من", pShifts], ["leaves", "مرخصی", pLeaves], ["pres", "حضور من", pPresence]],
-  SERVICE_STAFF: [DASH, ["cl", "چک‌لیست خدمات", pServiceChecklist], ["leaves", "مرخصی", pLeaves], ["pres", "حضور من", pPresence]],
-  COUNSELING: [DASH, ["refs", "ارجاع‌ها و پرونده‌ها", pReferrals], ["psychs", "روانشناسان", pUsers], ["psy", "برنامه حضور روانشناسان", pPsychSchedules], ["perf", "عملکرد روانشناسان", pPerformance]],
-  FACILITIES: [DASH, ["maint", "تعمیرات ارجاع‌شده", pMaintenance]],
+  ATTENDANT: [DASH, ["att", "حضور و غیاب", pAttendance], ["late", "تأخیر ورود دانشجو", pLateArrivals], ["reports", "گزارش‌ها", pReports], ["refs", "ارجاع به مشاوره", pReferrals], ["pv", "برنامه حضور روانشناس", pVisits], ["shifts", "شیفت‌های من", pShifts], ["leaves", "مرخصی", pLeaves], ["pres", "حضور من", pPresence], ["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory], ["inbox", "صندوق پیام", pInbox]],
+  SERVICE_STAFF: [DASH, ["cl", "چک‌لیست خدمات", pServiceChecklist], ["leaves", "مرخصی", pLeaves], ["pres", "حضور من", pPresence], ["inbox", "صندوق پیام", pInbox]],
+  COUNSELING: [DASH, ["refs", "ارجاع‌ها و پرونده‌ها", pReferrals], ["psychs", "روانشناسان", pUsers], ["psy", "برنامه حضور روانشناسان", pPsychSchedules], ["perf", "عملکرد روانشناسان", pPerformance], ["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory]],
+  FACILITIES: [DASH, ["maint", "تعمیرات ارجاع‌شده", pMaintenance], ["inbox", "صندوق پیام", pInbox]],
   GENERAL_AFFAIRS: [DASH, ["maint", "تجهیزات ارجاع‌شده", pMaintenance]],
   STUDENT: [["home", "درخواست‌های من", pStudentHome], ["new", "ثبت درخواست", pStudentNew], ["prop", "درخواست‌های جمعی خوابگاه", pProposals], ["fb", "نظر درباره‌ی کارکنان", pStaffFeedback]],
-  PSYCHOLOGIST: [DASH, ["refs", "پرونده‌های ارجاعی", pReferrals], ["mypres", "برنامه و حضور من", pPsychPresence]],
-  HEALTH_LIAISON: [DASH, ["hinspect", "بررسی بهداشت", pHealthInspect], ["hitems", "عناوین چک‌لیست", pHealthItems], ["hlist", "سوابق بررسی", pHealthList], ["halerts", "وضعیت رفع موارد", pHealthAlerts]],
+  PSYCHOLOGIST: [DASH, ["refs", "پرونده‌های ارجاعی", pReferrals], ["mypres", "برنامه و حضور من", pPsychPresence], ["inbox", "صندوق پیام", pInbox]],
+  HEALTH_LIAISON: [DASH, ["hinspect", "بررسی بهداشت", pHealthInspect], ["hitems", "عناوین چک‌لیست", pHealthItems], ["hlist", "سوابق بررسی", pHealthList], ["halerts", "وضعیت رفع موارد", pHealthAlerts], ["inbox", "صندوق پیام", pInbox]],
 };
 let current = "dash";
 
@@ -2348,12 +2594,12 @@ const APP_INFO = {
 };
 const HELP = {
   SUPER_ADMIN: [["دانشگاه‌ها", "از «دانشگاه‌ها و مدیران ارشد» دانشگاه را تعریف کنید و برایش مدیر ارشد بسازید (نام کاربری = کد ملی)."], ["وضعیت سیستم", "سلامت دیتابیس، مصرف حافظه و صف پیامک را در «وضعیت سیستم» ببینید."], ["بهداشت", "نتیجه‌ی بررسی‌های بهداشت همه‌ی دانشگاه‌ها و موارد رفع‌نشده در «هشدارهای بهداشت» است."]],
-  SENIOR_ADMIN: [["مدیران سیستم", "از «مدیران سیستم» مدیر سیستم دانشگاه خود را تعریف کنید."], ["پایش", "ظرفیت خالی، حضور و غیاب، گزارش‌های ارجاعی، کارکرد همکاران، تعمیرات و هشدارهای بهداشت را بدون امکان ویرایش ببینید."]],
-  SYSTEM_MANAGER: [["شروع کار", "اول خوابگاه را تعریف کنید، سپس سرپرست، متصدی، خدمات، مشاوره، رابط بهداشت، تاسیسات و امور عمومی را در «کاربران» بسازید و سرپرست و متصدیان را به خوابگاه وصل کنید."], ["شیفت", "در «تنظیمات شیفت و تعطیلات» ساعت‌ها و تعطیلات را تنظیم کنید؛ برنامه‌ی چرخشی متصدیان را سرپرست یا شما از «شیفت‌ها» می‌سازید."], ["تعمیرات", "درخواست سرپرست را برآورد و تأیید کنید، سپس آن را به تاسیسات (تعمیرات) یا امور عمومی (تجهیزات) ارجاع دهید."], ["چک‌لیست خدمات", "در «چک‌لیست خدمات و ماموریت» فهرست کارهای روزانه‌ی خدمات را تعریف کنید؛ خدمات آن را پر می‌کند و سرپرست تأیید می‌کند."], ["مرخصی", "مرخصی‌هایی را که سرپرست تأیید کرده، تأیید نهایی کنید."], ["اتاق نمونه", "در «معیارهای اتاق نمونه» معیارها و وزن آن‌ها را تعریف کنید. سرپرست هر خوابگاه سالی یک‌بار اتاق‌ها را امتیاز می‌دهد و اتاق نمونه را اعلام می‌کند؛ نتیجه را در «اتاق‌های نمونه» می‌بینید."]],
-  DORM_SUPERVISOR: [["ساختار", "در «ساختمان و اتاق‌ها» ساختمان و اتاق (تکی یا دسته‌ای) بسازید؛ هر اتاق به‌تعداد ظرفیتش تخت دارد."], ["دانشجو", "دانشجو را ثبت و با «اسکان» به تخت، کف‌خواب یا نفر مازاد اختصاص دهید؛ «جابجایی»، «مرخصی» و «تسویه» هم همین‌جاست."], ["شیفت", "در «شیفت‌ها» متصدیان را به‌ترتیب نوبت انتخاب و برنامه‌ی چرخشی را پیش‌نمایش و ثبت کنید."], ["بررسی گزارش‌ها", "گزارش‌های متصدی و چک‌لیست خدمات را تأیید یا ارجاع دهید؛ موارد بهداشتی را با اقدام و مانع پاسخ دهید. ارجاع‌های مشاوره را فقط خودِ گزارش‌دهنده و اداره مشاوره می‌بینند."], ["درخواست دانشجویان", "درخواست تعمیر و تجهیزات دانشجویان در «تعمیرات و تجهیزات» منتظر تأیید شماست؛ پس از تأیید برای مدیر سیستم می‌رود و دانشجو مرحله را می‌بیند."], ["تعمیرات", "خرابی‌ها را ثبت و پس از رفع، «تأیید رفع» بزنید."], ["حضور و غیاب", "حضور و غیاب را متصدیان (از جمله کار دانشجویی) ثبت می‌کنند. اگر متصدی نیامد، در «شیفت‌های متصدیان» با «جایگزین» شیفت را به متصدی دیگر یا به نام خودتان بدهید؛ فقط وقتی شیفت به نام خودتان باشد «ثبت حضور و غیاب (شیفت خودم)» کار می‌کند. در منوی «مشاهده حضور و غیاب» وضعیت هر روز و دانشجویان غایب را می‌بینید."], ["اتاق نمونه", "در «اتاق نمونه» هر اتاق را در هر معیار از ۱ تا ۵ امتیاز دهید و سالی یک‌بار یک اتاق را به‌عنوان اتاق نمونه به مدیر سیستم اعلام کنید."]],
-  ATTENDANT: [["حضور و غیاب", "اتاق‌به‌اتاق وضعیت هر نفر را بزنید و «ثبت» کنید؛ بدون اینترنت هم ذخیره و بعداً ارسال می‌شود."], ["شیفت", "هنگام ورود «اعلام حضور» و هنگام خروج «اعلام خروج» بزنید و گزارش تحویل شیفت را بنویسید."], ["گزارش‌ها", "غذا، حضور مسئولین و رفتارهای غیرمنتظره را در «گزارش‌ها» ثبت کنید؛ موارد نگران‌کننده را «ارجاع به مشاوره» بدهید."]],
+  SENIOR_ADMIN: [["مدیران سیستم", "از «مدیران سیستم» مدیر سیستم دانشگاه خود را تعریف کنید."], ["پایش", "ظرفیت خالی، حضور و غیاب، گزارش‌های ارجاعی، کارکرد همکاران، تعمیرات و هشدارهای بهداشت را بدون امکان ویرایش ببینید."], ["پیام‌رسانی", "در «قالب‌های پیام» متن‌های آماده (و متن پیامک خودکار تأخیر به اولیا) را تعریف و ویرایش کنید. در متن می‌توانید متغیرهایی مثل {{fullName}} و {{dormitoryName}} بگذارید تا برای هر گیرنده خودکار پر شوند."]],
+  SYSTEM_MANAGER: [["شروع کار", "اول خوابگاه را تعریف کنید، سپس سرپرست، متصدی، خدمات، مشاوره، رابط بهداشت، تاسیسات و امور عمومی را در «کاربران» بسازید و سرپرست و متصدیان را به خوابگاه وصل کنید."], ["شیفت", "در «تنظیمات شیفت و تعطیلات» ساعت‌ها و تعطیلات را تنظیم کنید؛ برنامه‌ی چرخشی متصدیان را سرپرست یا شما از «شیفت‌ها» می‌سازید."], ["تعمیرات", "درخواست سرپرست را برآورد و تأیید کنید، سپس آن را به تاسیسات (تعمیرات) یا امور عمومی (تجهیزات) ارجاع دهید."], ["چک‌لیست خدمات", "در «چک‌لیست خدمات و ماموریت» فهرست کارهای روزانه‌ی خدمات را تعریف کنید؛ خدمات آن را پر می‌کند و سرپرست تأیید می‌کند."], ["مرخصی", "مرخصی‌هایی را که سرپرست تأیید کرده، تأیید نهایی کنید."], ["اتاق نمونه", "در «معیارهای اتاق نمونه» معیارها و وزن آن‌ها را تعریف کنید. سرپرست هر خوابگاه سالی یک‌بار اتاق‌ها را امتیاز می‌دهد و اتاق نمونه را اعلام می‌کند؛ نتیجه را در «اتاق‌های نمونه» می‌بینید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به سرپرستان، متصدیان، خدمات، رابط بهداشت، روانشناسان، تاسیسات و نمایندگان شورای صنفی (تکی یا گروهی، به تفکیک خوابگاه) پیامک یا پیام درون‌برنامه‌ای بفرستید. پیش‌نمایش تعداد گیرندگان و هزینه را قبل از ارسال می‌بینید."]],
+  DORM_SUPERVISOR: [["ساختار", "در «ساختمان و اتاق‌ها» ساختمان و اتاق (تکی یا دسته‌ای) بسازید؛ هر اتاق به‌تعداد ظرفیتش تخت دارد."], ["دانشجو", "دانشجو را ثبت و با «اسکان» به تخت، کف‌خواب یا نفر مازاد اختصاص دهید؛ «جابجایی»، «مرخصی» و «تسویه» هم همین‌جاست."], ["شیفت", "در «شیفت‌ها» متصدیان را به‌ترتیب نوبت انتخاب و برنامه‌ی چرخشی را پیش‌نمایش و ثبت کنید."], ["بررسی گزارش‌ها", "گزارش‌های متصدی و چک‌لیست خدمات را تأیید یا ارجاع دهید؛ موارد بهداشتی را با اقدام و مانع پاسخ دهید. ارجاع‌های مشاوره را فقط خودِ گزارش‌دهنده و اداره مشاوره می‌بینند."], ["درخواست دانشجویان", "درخواست تعمیر و تجهیزات دانشجویان در «تعمیرات و تجهیزات» منتظر تأیید شماست؛ پس از تأیید برای مدیر سیستم می‌رود و دانشجو مرحله را می‌بیند."], ["تعمیرات", "خرابی‌ها را ثبت و پس از رفع، «تأیید رفع» بزنید."], ["حضور و غیاب", "حضور و غیاب را متصدیان (از جمله کار دانشجویی) ثبت می‌کنند. اگر متصدی نیامد، در «شیفت‌های متصدیان» با «جایگزین» شیفت را به متصدی دیگر یا به نام خودتان بدهید؛ فقط وقتی شیفت به نام خودتان باشد «ثبت حضور و غیاب (شیفت خودم)» کار می‌کند. در منوی «مشاهده حضور و غیاب» وضعیت هر روز و دانشجویان غایب را می‌بینید."], ["اتاق نمونه", "در «اتاق نمونه» هر اتاق را در هر معیار از ۱ تا ۵ امتیاز دهید و سالی یک‌بار یک اتاق را به‌عنوان اتاق نمونه به مدیر سیستم اعلام کنید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به متصدیان و خدمات خوابگاه خود، به دانشجویان (همه، به تفکیک ساختمان و اتاق، یا تکی) و به شورای صنفی پیام بدهید. «کار دانشجویی» را هم می‌توانید جدا انتخاب کنید."]],
+  ATTENDANT: [["حضور و غیاب", "اتاق‌به‌اتاق وضعیت هر نفر را بزنید و «ثبت» کنید؛ بدون اینترنت هم ذخیره و بعداً ارسال می‌شود."], ["شیفت", "هنگام ورود «اعلام حضور» و هنگام خروج «اعلام خروج» بزنید و گزارش تحویل شیفت را بنویسید."], ["گزارش‌ها", "غذا، حضور مسئولین و رفتارهای غیرمنتظره را در «گزارش‌ها» ثبت کنید؛ موارد نگران‌کننده را «ارجاع به مشاوره» بدهید."], ["پیام‌رسانی", "در «ارسال پیام» به دانشجویان خوابگاه خود (همه، به تفکیک اتاق، یا تکی) پیام بدهید. پیام‌های رسیده در «صندوق پیام» است."]],
   SERVICE_STAFF: [["چک‌لیست", "چک‌لیست روز را در «چک‌لیست خدمات» پر و به سرپرست تحویل دهید؛ برای مورد انجام‌نشده توضیح بنویسید."], ["ماموریت‌ها", "ماموریت‌هایی که مدیر سیستم داده در همین صفحه است؛ پس از انجام «انجام شد» بزنید."], ["حضور و مرخصی", "اعلام حضور و درخواست مرخصی از منوی خودشان."]],
-  COUNSELING: [["روانشناسان", "در «روانشناسان» روانشناسان را تعریف کنید."], ["برنامه حضور", "در «برنامه حضور روانشناسان» روزهای هفته و ساعت حضور هر روانشناس در هر خوابگاه را تعیین کنید."], ["پرونده‌ها", "همه‌ی ارجاع‌ها مستقیم به شما می‌رسد. دریافت کنید و به یک روانشناس بسپارید؛ فقط گزارش‌دهنده، شما و روانشناس سپرده‌شده آن‌ها را می‌بینند."], ["عملکرد", "حضور واقعی در برابر برنامه، جلسه‌ها و زمان رسیدگی هر روانشناس را در «عملکرد روانشناسان» ببینید."]],
+  COUNSELING: [["روانشناسان", "در «روانشناسان» روانشناسان را تعریف کنید."], ["برنامه حضور", "در «برنامه حضور روانشناسان» روزهای هفته و ساعت حضور هر روانشناس در هر خوابگاه را تعیین کنید."], ["پرونده‌ها", "همه‌ی ارجاع‌ها مستقیم به شما می‌رسد. دریافت کنید و به یک روانشناس بسپارید؛ فقط گزارش‌دهنده، شما و روانشناس سپرده‌شده آن‌ها را می‌بینند."], ["عملکرد", "حضور واقعی در برابر برنامه، جلسه‌ها و زمان رسیدگی هر روانشناس را در «عملکرد روانشناسان» ببینید."], ["پیام‌رسانی", "در «ارسال پیام» به روانشناسان (همه یا تکی) پیام بدهید."]],
   PSYCHOLOGIST: [["حضور", "در روز و ساعت برنامه، در «برنامه و حضور من» خوابگاه را انتخاب و «اعلام حضور» کنید؛ در پایان «اعلام خروج» بزنید."], ["پرونده‌ها", "پرونده‌های سپرده‌شده به شما و موارد خوابگاه‌هایی که در آن حاضرید را ببینید."], ["جلسه", "پس از هر جلسه، «ثبت جلسه» را بزنید: خلاصه‌ی محرمانه، توصیه و (در صورت نیاز) یک بازخورد ساده برای سرپرست."]],
   HEALTH_LIAISON: [["چک‌لیست", "در «عناوین چک‌لیست» مواردی را که باید بررسی شود تعریف کنید."], ["بررسی", "در «بررسی بهداشت» خوابگاه را انتخاب و هر مورد را «سالم» یا «مورد دارد» (با شرح) علامت بزنید."], ["پیگیری", "پاسخ سرپرست و وضعیت رفع هر مورد را در «وضعیت رفع موارد» ببینید."]],
   FACILITIES: [["درخواست‌ها", "خرابی‌هایی که مدیر سیستم تأیید و به شما ارجاع داده در «تعمیرات ارجاع‌شده» است."], ["اجرا", "«شروع اجرا»، «ثبت کار انجام‌شده» (برای هر مرحله) و در پایان «اعلام رفع» را بزنید؛ عکس یا فایل را در «جزئیات» پیوست کنید."]],

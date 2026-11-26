@@ -56,7 +56,8 @@ export class StudentAuthService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.studentOtp.create({ data: { studentId: st.id, codeHash: this.hash(st.id, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
     try {
-      await this.sms.send(phone, `کد ورود به سامانه ماد: ${code}\nاین کد را به کسی ندهید.`);
+      // the login code goes out as a template message (Kavenegar verify/lookup); the text lives in the panel template
+      await this.sms.sendTemplate(phone, this.config.get<string>('KAVENEGAR_LOGIN_TEMPLATE') || 'token', [code]);
     } catch (e) {
       this.logger.error(`SMS failed: ${(e as Error).message}`);
       throw new BadRequestException('ارسال پیامک ممکن نشد؛ کمی بعد دوباره تلاش کنید.');

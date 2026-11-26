@@ -779,10 +779,14 @@ model MessageTemplate {
   universityId String
   name         String
   body         String
+  /// set for templates used by automatic messages (e.g. LATE_GUARDIAN): the key is fixed, the text is editable by the senior admin
+  key          String?
   createdById  String
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 
   @@unique([universityId, name])
+  @@unique([universityId, key])
 }
 
 model MessageBatch {

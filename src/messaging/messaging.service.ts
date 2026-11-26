@@ -12,17 +12,20 @@ import { normalizeMobile } from '../common/phone';
 import { inScope, requireDormitory, requireUniversity } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  AudienceDto, BoardQueryDto, CreateMessageTemplateDto, ListBatchesDto, ListInboxDto, SendMessageDto,
+  AudienceDto, BoardQueryDto, CreateMessageTemplateDto, ListBatchesDto, ListInboxDto, SendMessageDto, UpdateMessageTemplateDto,
 } from './dto/messaging.dto';
 import { ISmsProvider, SMS_PROVIDER } from './sms/sms-provider';
+import { GENERAL_VARIABLES, SYSTEM_TEMPLATES, unknownVariables } from './system-templates';
 import { persianDate, render, smsParts } from './text';
 
 interface Rcpt {
   type: RecipientType;
   userId?: string;
   studentId?: string;
-  dormitoryId: string;
+  dormitoryId: string | null;
   dormitoryName: string;
+  roomNumber?: string;
+  buildingName?: string;
   firstName: string;
   lastName: string;
   phone: string | null;
@@ -30,6 +33,16 @@ interface Rcpt {
 }
 
 const MAX_RECIPIENTS = 5000;
+
+/** Who each role may message (employees). Dormitory-bound roles belong to one dormitory; the others work for the whole university. */
+const STAFF_TARGETS: Partial<Record<Role, Role[]>> = {
+  [Role.SYSTEM_MANAGER]: [Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF, Role.HEALTH_LIAISON, Role.PSYCHOLOGIST, Role.FACILITIES],
+  [Role.DORM_SUPERVISOR]: [Role.ATTENDANT, Role.SERVICE_STAFF],
+  [Role.COUNSELING]: [Role.PSYCHOLOGIST],
+};
+const DORM_BOUND: Role[] = [Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF];
+const MESSAGE_RESIDENTS: Role[] = [Role.DORM_SUPERVISOR, Role.ATTENDANT];
+const MESSAGE_COUNCIL: Role[] = [Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR];
 const VISIBLE_BATCH: BatchStatus[] = [BatchStatus.QUEUED, BatchStatus.COMPLETED];
 
 @Injectable()
@@ -53,15 +66,18 @@ export class MessagingService {
 
   // ======================= audience =======================
 
-  /** System manager -> staff of any dormitories/roles/posts. Supervisor -> own residents (filters) or own attendants/service staff. */
+  /**
+   * Recipients of a message. STAFF: the roles below the sender (see STAFF_TARGETS), whole group or picked `userIds`;
+   * RESIDENTS: students of the sender's own dormitory (supervisor / attendant) by building, room, status or picked `studentIds`;
+   * COUNCIL: current student-council representatives (system manager: any dormitory, supervisor: own).
+   */
   private async resolve(actor: AuthUser, a: AudienceDto): Promise<Rcpt[]> {
     const universityId = requireUniversity(actor);
-    const isManager = actor.role === Role.SYSTEM_MANAGER;
-    const isSupervisor = actor.role === Role.DORM_SUPERVISOR;
-    if (!isManager && !isSupervisor) throw new ForbiddenException();
+    const bound = actor.role === Role.DORM_SUPERVISOR || actor.role === Role.ATTENDANT; // senders limited to one dormitory
+    if (!bound && actor.role !== Role.SYSTEM_MANAGER && actor.role !== Role.COUNSELING) throw new ForbiddenException();
 
     let dormWhere: Prisma.DormitoryWhereInput = { universityId };
-    if (isSupervisor) {
+    if (bound) {
       const own = requireDormitory(actor);
       if (a.dormitoryIds?.some((d) => d !== own)) throw new ForbiddenException('You can only message your own dormitory');
       dormWhere = { id: own, universityId };
@@ -75,35 +91,56 @@ export class MessagingService {
 
     let out: Rcpt[];
     if (a.type === 'STAFF') {
-      const allowed: Role[] = isManager ? [Role.DORM_SUPERVISOR, Role.ATTENDANT, Role.SERVICE_STAFF] : [Role.ATTENDANT, Role.SERVICE_STAFF];
+      const allowed = STAFF_TARGETS[actor.role];
+      if (!allowed) throw new ForbiddenException('You cannot message employees');
       const roles = a.roles?.length ? a.roles : allowed;
       if (roles.some((r) => !allowed.includes(r))) throw new ForbiddenException('You cannot message one of the selected roles');
-      const or: Prisma.UserWhereInput[] = roles.map((r) =>
-        r === Role.ATTENDANT && a.workerPosts?.length ? { role: r, isStudentWorker: true, workerPost: { in: a.workerPosts } } : { role: r },
-      );
+      const or: Prisma.UserWhereInput[] = roles.map((r) => {
+        const base: Prisma.UserWhereInput = DORM_BOUND.includes(r) ? { role: r, dormitoryId: { in: dormIds } } : { role: r };
+        return r === Role.ATTENDANT && (a.workerPosts?.length || a.studentWorkersOnly)
+          ? { ...base, isStudentWorker: true, ...(a.workerPosts?.length ? { workerPost: { in: a.workerPosts } } : {}) }
+          : base;
+      });
       const users = await this.prisma.user.findMany({
-        where: { universityId, isActive: true, dormitoryId: { in: dormIds }, OR: or },
+        where: { universityId, isActive: true, OR: or, ...(a.userIds?.length ? { id: { in: a.userIds } } : {}) },
         select: { id: true, firstName: true, lastName: true, phone: true, smsOptOut: true, dormitoryId: true },
       });
       out = users.map((u) => ({
-        type: RecipientType.USER, userId: u.id, dormitoryId: u.dormitoryId!, dormitoryName: names.get(u.dormitoryId!) ?? '',
+        type: RecipientType.USER, userId: u.id, dormitoryId: u.dormitoryId, dormitoryName: u.dormitoryId ? names.get(u.dormitoryId) ?? '' : '',
         firstName: u.firstName, lastName: u.lastName, phone: u.phone, optOut: u.smsOptOut,
       }));
-    } else {
-      if (!isSupervisor) throw new ForbiddenException('Only a dormitory supervisor can message residents');
+    } else if (a.type === 'RESIDENTS') {
+      if (!MESSAGE_RESIDENTS.includes(actor.role)) throw new ForbiddenException('Only a dormitory supervisor or attendant can message residents');
       const statuses = a.residencyStatuses?.length ? a.residencyStatuses : [ResidencyStatus.RESIDENT, ResidencyStatus.ON_LEAVE];
       const rows = await this.prisma.assignment.findMany({
         where: {
           dormitoryId: { in: dormIds }, endedAt: null,
           ...(a.roomIds?.length ? { roomId: { in: a.roomIds } } : {}),
           ...(a.buildingIds?.length ? { room: { buildingId: { in: a.buildingIds } } } : {}),
+          ...(a.studentIds?.length ? { studentId: { in: a.studentIds } } : {}),
           student: { status: { in: statuses } },
         },
-        select: { dormitoryId: true, student: { select: { id: true, firstName: true, lastName: true, phone: true, smsOptOut: true } } },
+        select: {
+          dormitoryId: true, room: { select: { number: true, building: { select: { name: true } } } },
+          student: { select: { id: true, firstName: true, lastName: true, phone: true, smsOptOut: true } },
+        },
       });
       out = rows.map((r) => ({
         type: RecipientType.STUDENT, studentId: r.student.id, dormitoryId: r.dormitoryId, dormitoryName: names.get(r.dormitoryId) ?? '',
+        roomNumber: r.room.number, buildingName: r.room.building.name,
         firstName: r.student.firstName, lastName: r.student.lastName, phone: r.student.phone, optOut: r.student.smsOptOut,
+      }));
+    } else {
+      if (!MESSAGE_COUNCIL.includes(actor.role)) throw new ForbiddenException('You cannot message the student council');
+      const reps = await this.prisma.councilRep.findMany({ where: { universityId, dormitoryId: { in: dormIds }, endedAt: null, endsAt: { gte: new Date() } }, select: { studentId: true, dormitoryId: true } });
+      const students = await this.prisma.student.findMany({
+        where: { id: { in: reps.map((r) => r.studentId) }, ...(a.studentIds?.length ? { id: { in: a.studentIds } } : {}) },
+        select: { id: true, firstName: true, lastName: true, phone: true, smsOptOut: true },
+      });
+      const dormOf = new Map(reps.map((r) => [r.studentId, r.dormitoryId]));
+      out = students.map((st) => ({
+        type: RecipientType.STUDENT, studentId: st.id, dormitoryId: dormOf.get(st.id) ?? null, dormitoryName: names.get(dormOf.get(st.id) ?? '') ?? '',
+        firstName: st.firstName, lastName: st.lastName, phone: st.phone, optOut: st.smsOptOut,
       }));
     }
     if (out.length > MAX_RECIPIENTS) throw new BadRequestException(`Too many recipients (${out.length}); the limit is ${MAX_RECIPIENTS} per message`);
@@ -116,18 +153,22 @@ export class MessagingService {
     if (dto.sms && !actor.permissions?.includes('sms.send')) throw new ForbiddenException('You need the sms.send permission to send SMS');
     let body = dto.body;
     if (dto.templateId) {
-      const t = await this.prisma.messageTemplate.findFirst({ where: { id: dto.templateId, universityId: requireUniversity(actor) } });
+      const t = await this.prisma.messageTemplate.findFirst({ where: { id: dto.templateId, universityId: requireUniversity(actor), key: null } }); // automatic (system) templates are not for manual sending
       if (!t) throw new NotFoundException('Template not found');
       body = t.body;
     }
     if (!body?.trim()) throw new BadRequestException('Provide body or templateId');
+    const unknown = unknownVariables(body, GENERAL_VARIABLES.map((v) => v.key));
+    if (unknown.length) throw new BadRequestException(`متغیر ناشناخته در متن پیام: ${unknown.map((x) => `{{${x}}}`).join('، ')}`);
+    const sender = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { firstName: true, lastName: true } });
+    const senderName = `${sender.firstName} ${sender.lastName}`.trim();
 
     const recipients = await this.resolve(actor, dto.audience);
     if (!recipients.length) throw new BadRequestException('No recipients match this selection');
     const date = persianDate();
     const rows = recipients.map((r) => {
       const name = `${r.firstName} ${r.lastName}`.trim();
-      const text = render(body!, { firstName: r.firstName, lastName: r.lastName, fullName: name, dormitoryName: r.dormitoryName, date });
+      const text = render(body!, { firstName: r.firstName, lastName: r.lastName, fullName: name, dormitoryName: r.dormitoryName, buildingName: r.buildingName ?? '', roomNumber: r.roomNumber ?? '', senderName, date });
       return { r, name, text, phone: normalizeMobile(r.phone) };
     });
     const deliverable = rows.filter((x) => x.phone && !x.r.optOut);
@@ -209,7 +250,7 @@ export class MessagingService {
       for (let i = 0; i < p.rows.length; i += 1000) {
         await tx.messageRecipient.createMany({
           data: p.rows.slice(i, i + 1000).map((x) => ({
-            batchId: b.id, recipientType: x.r.type, userId: x.r.userId, studentId: x.r.studentId, dormitoryId: x.r.dormitoryId,
+            batchId: b.id, recipientType: x.r.type, userId: x.r.userId, studentId: x.r.studentId, dormitoryId: x.r.dormitoryId || null,
             name: x.name, phone: x.phone ?? x.r.phone, renderedBody: x.text,
             smsStatus: !dto.sms ? SmsStatus.NONE : x.phone && !x.r.optOut ? SmsStatus.PENDING : SmsStatus.FAILED,
             error: !dto.sms ? null : !x.phone ? 'NO_VALID_PHONE' : x.r.optOut ? 'OPTED_OUT' : null,
@@ -285,24 +326,75 @@ export class MessagingService {
     return { provider: this.provider.name, balance: await this.provider.getBalance() };
   }
 
-  // ======================= templates =======================
+  // ======================= templates (managed by the senior admin) =======================
+
+  variables() {
+    return {
+      general: GENERAL_VARIABLES,
+      automatic: SYSTEM_TEMPLATES.map((t) => ({ key: t.key, name: t.name, variables: t.variables })),
+    };
+  }
+
+  /** Makes sure the automatic templates exist for the university (with their default text). */
+  private async ensureSystemTemplates(universityId: string, createdById: string) {
+    await this.prisma.messageTemplate.createMany({
+      data: SYSTEM_TEMPLATES.map((t) => ({ universityId, key: t.key, name: t.name, body: t.body, createdById })),
+      skipDuplicates: true,
+    });
+  }
+
+  /** Senders see the general templates; the senior admin also sees (and edits) the automatic ones. */
+  async listTemplates(actor: AuthUser) {
+    const universityId = requireUniversity(actor);
+    const admin = actor.role === Role.SENIOR_ADMIN;
+    if (admin) await this.ensureSystemTemplates(universityId, actor.id);
+    return this.prisma.messageTemplate.findMany({
+      where: { universityId, ...(admin ? {} : { key: null }) },
+      orderBy: [{ key: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  private checkVariables(body: string, allowed: readonly string[]) {
+    const bad = unknownVariables(body, allowed);
+    if (bad.length) throw new BadRequestException(`متغیر ناشناخته: ${bad.map((x) => `{{${x}}}`).join('، ')}`);
+  }
 
   async createTemplate(actor: AuthUser, dto: CreateMessageTemplateDto) {
+    this.checkVariables(dto.body, GENERAL_VARIABLES.map((v) => v.key));
     try {
-      return await this.prisma.messageTemplate.create({ data: { ...dto, universityId: requireUniversity(actor), createdById: actor.id } });
+      const t = await this.prisma.messageTemplate.create({ data: { name: dto.name.trim(), body: dto.body, universityId: requireUniversity(actor), createdById: actor.id } });
+      await this.audit.log({ actor, action: 'message.template_create', entity: 'MessageTemplate', entityId: t.id, universityId: t.universityId });
+      return t;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('A template with this name already exists');
       throw e;
     }
   }
 
-  listTemplates(actor: AuthUser) {
-    return this.prisma.messageTemplate.findMany({ where: { universityId: requireUniversity(actor) }, orderBy: { name: 'asc' } });
+  async updateTemplate(actor: AuthUser, id: string, dto: UpdateMessageTemplateDto) {
+    const universityId = requireUniversity(actor);
+    const t = await this.prisma.messageTemplate.findFirst({ where: { id, universityId } });
+    if (!t) throw new NotFoundException('Template not found');
+    const sys = t.key ? SYSTEM_TEMPLATES.find((x) => x.key === t.key) : undefined;
+    const body = dto.body ?? t.body;
+    this.checkVariables(body, sys ? sys.variables.map((v) => v.key) : GENERAL_VARIABLES.map((v) => v.key));
+    try {
+      const upd = await this.prisma.messageTemplate.update({ where: { id }, data: { body, ...(dto.name && !t.key ? { name: dto.name.trim() } : {}) } });
+      await this.audit.log({ actor, action: 'message.template_update', entity: 'MessageTemplate', entityId: id, universityId, meta: { key: t.key } });
+      return upd;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('A template with this name already exists');
+      throw e;
+    }
   }
 
   async deleteTemplate(actor: AuthUser, id: string) {
-    const res = await this.prisma.messageTemplate.deleteMany({ where: { id, universityId: requireUniversity(actor) } });
-    if (res.count === 0) throw new NotFoundException('Template not found');
+    const universityId = requireUniversity(actor);
+    const t = await this.prisma.messageTemplate.findFirst({ where: { id, universityId } });
+    if (!t) throw new NotFoundException('Template not found');
+    if (t.key) throw new ConflictException('قالب خودکار سیستم حذف نمی‌شود؛ فقط متنش قابل ویرایش است');
+    await this.prisma.messageTemplate.delete({ where: { id } });
+    await this.audit.log({ actor, action: 'message.template_delete', entity: 'MessageTemplate', entityId: id, universityId });
     return { ok: true };
   }
 

@@ -7,8 +7,13 @@ import { Transform } from 'class-transformer';
 import { PaginationDto } from '../../common/pagination.dto';
 
 export class AudienceDto {
-  /** STAFF = employees (system manager / supervisor), RESIDENTS = students (supervisor only). */
-  @IsIn(['STAFF', 'RESIDENTS']) type: 'STAFF' | 'RESIDENTS';
+  /** STAFF = employees below the sender; RESIDENTS = students (supervisor / attendant); COUNCIL = student council representatives (system manager / supervisor). */
+  @IsIn(['STAFF', 'RESIDENTS', 'COUNCIL']) type: 'STAFF' | 'RESIDENTS' | 'COUNCIL';
+  /** Pick individual employees / students instead of the whole group (still limited to the filters and the sender's scope). */
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) userIds?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) studentIds?: string[];
+  /** Only attendants with a student-work contract (کار دانشجویی). */
+  @IsOptional() @IsBoolean() studentWorkersOnly?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(200) @IsUUID('all', { each: true }) dormitoryIds?: string[];
   @IsOptional() @IsArray() @IsEnum(Role, { each: true }) roles?: Role[];
   /** Student-work posts (applies to attendants with a student-work contract). */
@@ -34,6 +39,11 @@ export class SendMessageDto {
 export class CreateMessageTemplateDto {
   @IsString() @IsNotEmpty() @MaxLength(100) name: string;
   @IsString() @IsNotEmpty() @MaxLength(1000) body: string;
+}
+
+export class UpdateMessageTemplateDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(1000) body?: string;
 }
 
 export class ListBatchesDto extends PaginationDto {

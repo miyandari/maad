@@ -51,6 +51,7 @@ async function bootstrap() {
     SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
   }
 
-  await app.listen(process.env.PORT ?? 3000);
+  // behind a reverse proxy set HOST=127.0.0.1 so the app is reachable only through it
+  await app.listen(process.env.PORT ?? 3000, process.env.HOST || '0.0.0.0');
 }
 bootstrap();
