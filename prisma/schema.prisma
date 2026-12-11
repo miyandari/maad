@@ -10,18 +10,18 @@ datasource db {
 // ============================ enums ============================
 
 enum Role {
-  SUPER_ADMIN     // مدیرکل
-  SENIOR_ADMIN    // مدیر ارشد (هر دانشگاه)
-  SYSTEM_MANAGER  // مدیر سیستم (رئیس اداره خوابگاه‌ها)
+  SUPER_ADMIN // مدیرکل
+  SENIOR_ADMIN // مدیر ارشد (هر دانشگاه)
+  SYSTEM_MANAGER // مدیر سیستم (رئیس اداره خوابگاه‌ها)
   DORM_SUPERVISOR // سرپرست خوابگاه
-  ATTENDANT       // متصدی
-  SERVICE_STAFF   // خدمات
-  COUNSELING      // اداره مشاوره و سلامت روان
-  HEALTH_LIAISON  // رابط بهداشت (دانشگاه‌محور؛ در همه‌ی خوابگاه‌ها بازرسی می‌کند)
-  PSYCHOLOGIST    // روانشناس (توسط اداره مشاوره تعریف می‌شود)
-  FACILITIES      // تاسیسات (تعمیرات ارجاع‌شده)
+  ATTENDANT // متصدی
+  SERVICE_STAFF // خدمات
+  COUNSELING // اداره مشاوره و سلامت روان
+  HEALTH_LIAISON // رابط بهداشت (دانشگاه‌محور؛ در همه‌ی خوابگاه‌ها بازرسی می‌کند)
+  PSYCHOLOGIST // روانشناس (توسط اداره مشاوره تعریف می‌شود)
+  FACILITIES // تاسیسات (تعمیرات ارجاع‌شده)
   GENERAL_AFFAIRS // اداره امور عمومی (تجهیزات ارجاع‌شده)
-  STUDENT         // دانشجوی ساکن (ورود با کد پیامکی؛ حساب کاربری عادی ندارد)
+  STUDENT // دانشجوی ساکن (ورود با کد پیامکی؛ حساب کاربری عادی ندارد)
 }
 
 enum Gender {
@@ -30,35 +30,40 @@ enum Gender {
 }
 
 enum RoomType {
-  RESIDENTIAL       // اتاق سکونت (دارای تخت)
-  COUNSELING        // اتاق مشاوره
-  GYM               // سالن ورزشی
-  PRAYER            // نمازخانه
-  ISOLATION         // اتاق ایزوله
+  RESIDENTIAL // اتاق سکونت (دارای تخت)
+  COUNSELING // اتاق مشاوره
+  GYM // سالن ورزشی
+  PRAYER // نمازخانه
+  ISOLATION // اتاق ایزوله
   FOOD_DISTRIBUTION // محل پخش غذا
 }
 
 enum DormitoryType {
-  OWNED                    // ملکی
-  RENTED                   // استیجاری
+  OWNED // ملکی
+  RENTED // استیجاری
   SELF_MANAGED_PARTNERSHIP // خودگردان مشارکتی
-  SELF_MANAGED             // خودگردان
+  SELF_MANAGED // خودگردان
 }
 
 enum EmploymentType {
-  OFFICIAL          // رسمی
-  CONTRACT          // قراردادی
+  OFFICIAL // رسمی
+  CONTRACT // قراردادی
   CONTRACT_ARTICLE4 // قراردادی تبصره ۴
-  CORPORATE         // شرکتی
-  HOURLY            // ساعتی
-  PROJECT           // طرحی
+  CORPORATE // شرکتی
+  HOURLY // ساعتی
+  PROJECT // طرحی
 }
 
 enum DegreeLevel {
-  BACHELOR           // کارشناسی
-  MASTER             // کارشناسی ارشد
-  DOCTORATE_GENERAL  // دکترای عمومی
-  PHD                // دکترای تخصصی
+  // New explicit levels used by the student form.
+  BACHELOR_CONTINUOUS
+  BACHELOR_DISCONTINUOUS
+  MASTER_DISCONTINUOUS
+  DOCTORATE_GENERAL
+  PHD
+  // Legacy values retained so existing student records remain valid.
+  BACHELOR
+  MASTER
 }
 
 enum GuardianRelation {
@@ -74,16 +79,16 @@ enum EmergencyRelation {
 }
 
 enum HealthFollowStatus {
-  OPEN        // مورد دارد و هنوز اقدامی ثبت نشده
+  OPEN // مورد دارد و هنوز اقدامی ثبت نشده
   IN_PROGRESS // اقدام / مانع ثبت شده ولی رفع نشده
   RESOLVED
 }
 
 enum StudentWorkPost {
-  ATTENDANT_DUTY     // تصدی‌گری
-  FOOD_DISTRIBUTION  // پخش غذا
+  ATTENDANT_DUTY // تصدی‌گری
+  FOOD_DISTRIBUTION // پخش غذا
   ATTENDANCE_LIAISON // رابط حضور و غیاب
-  HEALTH_LIAISON     // رابط بهداشت
+  HEALTH_LIAISON // رابط بهداشت
 }
 
 enum ResidencyStatus {
@@ -94,7 +99,7 @@ enum ResidencyStatus {
 }
 
 enum AssignmentKind {
-  BED   // تخت
+  BED // تخت
   FLOOR // کف‌خواب
   EXTRA // نفر مازاد
 }
@@ -117,6 +122,21 @@ enum ShiftType {
   COVER // جایگزین فرد مرخصی‌رفته
 }
 
+enum OvertimeApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ShiftIncidentType {
+  LATE_ARRIVAL
+  EARLY_DEPARTURE
+  ABSENCE
+  LEFT_WITHOUT_HANDOVER
+  LATE_HANDOVER
+  UNPLANNED_PRESENCE
+}
+
 enum LeaveKind {
   DAILY
   HOURLY
@@ -131,9 +151,9 @@ enum LeaveStatus {
 }
 
 enum ReportCategory {
-  FOOD_RECEIPT        // دریافت غذا
-  FOOD_DELIVERY       // تحویل اقلام غذایی
-  OFFICIAL_VISIT      // حضور مسئولین
+  FOOD_RECEIPT // دریافت غذا
+  FOOD_DELIVERY // تحویل اقلام غذایی
+  OFFICIAL_VISIT // حضور مسئولین
   UNEXPECTED_BEHAVIOR // رفتار غیرمنتظره
   OTHER
 }
@@ -183,7 +203,7 @@ enum RepairCategory {
 }
 
 enum MaintenanceStatus {
-  PENDING_REP        // درخواست جمعی دانشجو: منتظر نماینده شورای صنفی
+  PENDING_REP // درخواست جمعی دانشجو: منتظر نماینده شورای صنفی
   PENDING_SUPERVISOR // درخواست دانشجو: منتظر تأیید سرپرست
   SUBMITTED
   APPROVED
@@ -199,7 +219,7 @@ enum RequestScope {
 }
 
 enum FeedbackKind {
-  PRAISE     // تقدیر
+  PRAISE // تقدیر
   SUGGESTION // پیشنهاد
 }
 
@@ -255,12 +275,12 @@ model University {
 }
 
 model User {
-  id                 String      @id @default(uuid())
-  universityId       String?     // null only for SUPER_ADMIN
-  university         University? @relation(fields: [universityId], references: [id])
-  dormitoryId        String?     // DORM_SUPERVISOR / ATTENDANT / SERVICE_STAFF: base dormitory
-  dormitory          Dormitory?  @relation(fields: [dormitoryId], references: [id])
-  username           String      @unique // national ID for everyone except the seeded super admin
+  id                 String           @id @default(uuid())
+  universityId       String? // null only for SUPER_ADMIN
+  university         University?      @relation(fields: [universityId], references: [id])
+  dormitoryId        String? // DORM_SUPERVISOR / ATTENDANT / SERVICE_STAFF: base dormitory
+  dormitory          Dormitory?       @relation(fields: [dormitoryId], references: [id])
+  username           String           @unique // national ID for everyone except the seeded super admin
   passwordHash       String
   firstName          String
   lastName           String
@@ -268,16 +288,16 @@ model User {
   jobTitle           String?
   employmentType     EmploymentType?
   role               Role
-  isStudentWorker    Boolean     @default(false) // کار دانشجویی (only ATTENDANT)
+  isStudentWorker    Boolean          @default(false) // کار دانشجویی (only ATTENDANT)
   workerPost         StudentWorkPost?
-  permissions        String[]    @default([])    // e.g. "sms.send"
-  smsOptOut          Boolean     @default(false)
-  isActive           Boolean     @default(true)
-  mustChangePassword Boolean     @default(true)
-  failedLogins       Int         @default(0)
+  permissions        String[]         @default([]) // e.g. "sms.send"
+  smsOptOut          Boolean          @default(false)
+  isActive           Boolean          @default(true)
+  mustChangePassword Boolean          @default(true)
+  failedLogins       Int              @default(0)
   lockedUntil        DateTime?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   shifts              Shift[]
   presences           StaffPresence[]
@@ -296,26 +316,28 @@ model User {
 }
 
 model Dormitory {
-  id              String     @id @default(uuid())
-  universityId    String
-  university      University @relation(fields: [universityId], references: [id])
-  name            String
-  nominalCapacity Int
-  latitude        Float?
-  longitude       Float?
-  landline        String?
-  geofenceRadiusM Int        @default(200) // radius (m) around lat/lng where staff may check in/out; 0 = no restriction
-  address         String?
-  ownershipType   DormitoryType? // ملکی / استیجاری / خودگردان مشارکتی / خودگردان
-  gender          Gender
-  isActive        Boolean    @default(true)
-  createdAt       DateTime   @default(now())
+  id                  String         @id @default(uuid())
+  universityId        String
+  university          University     @relation(fields: [universityId], references: [id])
+  name                String
+  nominalCapacity     Int
+  latitude            Float?
+  longitude           Float?
+  landline            String?
+  geofenceRadiusM     Int            @default(200) // radius (m) around lat/lng where staff may check in/out; 0 = no restriction
+  attendanceQrVersion Int            @default(0) // increment to rotate the fixed attendance QR
+  attendanceQrEnabled Boolean        @default(true)
+  address             String?
+  ownershipType       DormitoryType? // ملکی / استیجاری / خودگردان مشارکتی / خودگردان
+  gender              Gender
+  isActive            Boolean        @default(true)
+  createdAt           DateTime       @default(now())
 
-  buildings              Building[]
-  users                  User[]
-  shifts                 Shift[]
-  maintenanceRequests    MaintenanceRequest[]
-  psychologistSchedules  PsychSchedule[]
+  buildings             Building[]
+  users                 User[]
+  shifts                Shift[]
+  maintenanceRequests   MaintenanceRequest[]
+  psychologistSchedules PsychSchedule[]
 
   @@unique([universityId, name])
 }
@@ -372,34 +394,34 @@ model AuditLog {
 // ============================ students & housing ============================
 
 model Student {
-  id                    String          @id @default(uuid())
-  universityId          String
-  university            University      @relation(fields: [universityId], references: [id])
-  registeredDormitoryId String?         // dormitory whose supervisor registered the student
-  nationalId            String
-  studentNumber         String?
-  firstName             String
-  lastName              String
-  fatherName            String?
-  gender                Gender
-  phone                 String?
-  emergencyContactName  String?
-  emergencyContactPhone String?
-  major                 String?
-  degree                DegreeLevel?
-  landline              String?
-  guardianPhone         String?
-  guardianRelation      GuardianRelation?
+  id                       String             @id @default(uuid())
+  universityId             String
+  university               University         @relation(fields: [universityId], references: [id])
+  registeredDormitoryId    String? // dormitory whose supervisor registered the student
+  nationalId               String
+  studentNumber            String?
+  firstName                String
+  lastName                 String
+  fatherName               String?
+  gender                   Gender
+  phone                    String?
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  major                    String?
+  degree                   DegreeLevel?
+  landline                 String?
+  guardianPhone            String?
+  guardianRelation         GuardianRelation?
   emergencyContactRelation EmergencyRelation?
-  status                ResidencyStatus @default(NOT_HOUSED)
-  smsOptOut             Boolean         @default(false)
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
+  status                   ResidencyStatus    @default(NOT_HOUSED)
+  smsOptOut                Boolean            @default(false)
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
 
-  assignments Assignment[]
-  leaves      StudentLeave[]
-  attendance  AttendanceRecord[]
-  referrals   Referral[]
+  assignments  Assignment[]
+  leaves       StudentLeave[]
+  attendance   AttendanceRecord[]
+  referrals    Referral[]
   lateArrivals LateArrival[]
 
   @@unique([universityId, nationalId])
@@ -407,23 +429,23 @@ model Student {
 }
 
 model Assignment {
-  id          String               @id @default(uuid())
-  studentId   String
-  student     Student              @relation(fields: [studentId], references: [id])
-  dormitoryId String               // denormalised for scope queries
-  roomId      String
-  room        Room                 @relation(fields: [roomId], references: [id])
-  bedId       String?
-  bed         Bed?                 @relation(fields: [bedId], references: [id], onDelete: SetNull)
-  kind        AssignmentKind
-  startedAt   DateTime             @default(now())
-  endedAt     DateTime?
-  endReason   AssignmentEndReason?
-  note        String?
-  createdById String
+  id               String               @id @default(uuid())
+  studentId        String
+  student          Student              @relation(fields: [studentId], references: [id])
+  dormitoryId      String // denormalised for scope queries
+  roomId           String
+  room             Room                 @relation(fields: [roomId], references: [id])
+  bedId            String?
+  bed              Bed?                 @relation(fields: [bedId], references: [id], onDelete: SetNull)
+  kind             AssignmentKind
+  startedAt        DateTime             @default(now())
+  endedAt          DateTime?
+  endReason        AssignmentEndReason?
+  note             String?
+  createdById      String
   // DB-level guarantees: set while active, NULL once ended (NULLs never collide in a unique index)
-  activeStudentKey String? @unique
-  activeBedKey     String? @unique
+  activeStudentKey String?              @unique
+  activeBedKey     String?              @unique
 
   @@index([dormitoryId, endedAt])
   @@index([roomId, endedAt])
@@ -462,21 +484,21 @@ model AttendanceRecord {
 // ============================ staff: shifts, presence, leave ============================
 
 model Shift {
-  id          String    @id @default(uuid())
-  dormitoryId String
-  dormitory   Dormitory @relation(fields: [dormitoryId], references: [id])
-  userId      String
-  user        User      @relation(fields: [userId], references: [id])
-  startsAt    DateTime
-  endsAt      DateTime
-  type        ShiftType @default(REGULAR)
-  note        String?
-  cancelledAt DateTime?
+  id              String          @id @default(uuid())
+  dormitoryId     String
+  dormitory       Dormitory       @relation(fields: [dormitoryId], references: [id])
+  userId          String
+  user            User            @relation(fields: [userId], references: [id])
+  startsAt        DateTime
+  endsAt          DateTime
+  type            ShiftType       @default(REGULAR)
+  note            String?
+  cancelledAt     DateTime?
   // minutes of the shift that count as overtime (holiday extension 08:00 -> 14:00 = 360)
-  overtimeMinutes Int @default(0)
-  createdById String
-  createdAt   DateTime  @default(now())
-  presences   StaffPresence[]
+  overtimeMinutes Int             @default(0)
+  createdById     String
+  createdAt       DateTime        @default(now())
+  presences       StaffPresence[]
 
   @@index([dormitoryId, startsAt])
   @@index([userId, startsAt])
@@ -490,9 +512,11 @@ model StaffPresence {
   dormitoryId        String
   shiftId            String?
   shift              Shift?    @relation(fields: [shiftId], references: [id])
-  scheduleId         String?   // psychologist visit plan this presence belongs to
+  scheduleId         String? // psychologist visit plan this presence belongs to
   checkInAt          DateTime  @default(now())
+  checkInRecordedAt  DateTime  @default(now()) // server receipt timestamp; checkInAt may be offline event time
   checkOutAt         DateTime?
+  checkOutRecordedAt DateTime? // server receipt timestamp for the checkout/correction
   unscheduled        Boolean   @default(false)
   handoverFromUserId String?
   handoverNote       String?
@@ -502,7 +526,7 @@ model StaffPresence {
   checkInAccuracyM   Int?
   checkOutDistanceM  Int?
   checkOutAccuracyM  Int?
-  closedById         String?   // supervisor/manager who closed a forgotten presence
+  closedById         String? // supervisor/manager who closed a forgotten presence
 
   @@index([dormitoryId, checkInAt])
   @@index([userId, checkInAt])
@@ -563,31 +587,31 @@ model DormReport {
 // ============================ counseling ============================
 
 model Referral {
-  id             String         @id @default(uuid())
-  universityId   String
-  dormitoryId    String
-  studentId      String
-  student        Student        @relation(fields: [studentId], references: [id])
-  reportedById   String
-  reportedBy     User           @relation(fields: [reportedById], references: [id])
-  concernType    ConcernType
-  urgency        Urgency        @default(NORMAL)
-  narrative      String
-  status         ReferralStatus @default(SUBMITTED)
-  supervisorId   String?
-  supervisorAt   DateTime?
-  supervisorNote String?
-  receivedById   String?
-  receivedAt     DateTime?
-  scheduledAt    DateTime?
+  id                     String            @id @default(uuid())
+  universityId           String
+  dormitoryId            String
+  studentId              String
+  student                Student           @relation(fields: [studentId], references: [id])
+  reportedById           String
+  reportedBy             User              @relation(fields: [reportedById], references: [id])
+  concernType            ConcernType
+  urgency                Urgency           @default(NORMAL)
+  narrative              String
+  status                 ReferralStatus    @default(SUBMITTED)
+  supervisorId           String?
+  supervisorAt           DateTime?
+  supervisorNote         String?
+  receivedById           String?
+  receivedAt             DateTime?
+  scheduledAt            DateTime?
   assignedPsychologistId String?
-  assignedAt     DateTime?
-  supervisorFeedback String? // plain advice for the supervisor / reporter, no clinical detail
-  counselingNote String?
-  closedAt       DateTime?
-  sessions       ReferralSession[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  assignedAt             DateTime?
+  supervisorFeedback     String? // plain advice for the supervisor / reporter, no clinical detail
+  counselingNote         String?
+  closedAt               DateTime?
+  sessions               ReferralSession[]
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
   @@index([universityId, status])
   @@index([dormitoryId, status])
@@ -602,9 +626,9 @@ model PsychSchedule {
   psychologist   User      @relation(fields: [psychologistId], references: [id])
   dormitoryId    String
   dormitory      Dormitory @relation(fields: [dormitoryId], references: [id])
-  weekdays       Int[]     // JS weekdays: 0 = Sunday ... 6 = Saturday
-  startTime      String    // "16:00"
-  endTime        String    // "19:00"
+  weekdays       Int[] // JS weekdays: 0 = Sunday ... 6 = Saturday
+  startTime      String // "16:00"
+  endTime        String // "19:00"
   validFrom      DateTime? @db.Date
   validTo        DateTime? @db.Date
   location       String?
@@ -624,8 +648,8 @@ model ReferralSession {
   referral       Referral @relation(fields: [referralId], references: [id], onDelete: Cascade)
   psychologistId String
   heldAt         DateTime
-  summary        String   // confidential: visible to counseling office and psychologists only
-  recommendation String?  // confidential next step
+  summary        String // confidential: visible to counseling office and psychologists only
+  recommendation String? // confidential next step
   createdAt      DateTime @default(now())
 
   @@index([referralId, heldAt])
@@ -635,33 +659,33 @@ model ReferralSession {
 // ============================ maintenance & equipment ============================
 
 model MaintenanceRequest {
-  id            String            @id @default(uuid())
-  universityId  String
-  dormitoryId   String
-  dormitory     Dormitory         @relation(fields: [dormitoryId], references: [id])
-  requestedById String?
-  requestedBy   User?             @relation(fields: [requestedById], references: [id])
-  requestedByStudentId String?    // set when a resident student filed it
-  roomId        String?           // for ROOM scope
-  scope         RequestScope      @default(DORMITORY)
-  urgent        Boolean           @default(false)
-  rejectedByRep Boolean           @default(false)
-  mergedIntoId  String?           // set when the council rep merged this duplicate into another request
-  supporters    Int               @default(0)
-  supports      RequestSupport[]
-  kind          RequestKind
-  category      RepairCategory?
-  title         String
-  description   String?
-  quantity      Int?
-  status        MaintenanceStatus @default(SUBMITTED)
-  estimatedCost Decimal?          @db.Decimal(16, 0)
-  actualCost    Decimal?          @db.Decimal(16, 0)
-  assignedToId  String?           // facilities (repairs) / general affairs (equipment) staff
-  assignedAt    DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  events        MaintenanceEvent[]
+  id                   String             @id @default(uuid())
+  universityId         String
+  dormitoryId          String
+  dormitory            Dormitory          @relation(fields: [dormitoryId], references: [id])
+  requestedById        String?
+  requestedBy          User?              @relation(fields: [requestedById], references: [id])
+  requestedByStudentId String? // set when a resident student filed it
+  roomId               String? // for ROOM scope
+  scope                RequestScope       @default(DORMITORY)
+  urgent               Boolean            @default(false)
+  rejectedByRep        Boolean            @default(false)
+  mergedIntoId         String? // set when the council rep merged this duplicate into another request
+  supporters           Int                @default(0)
+  supports             RequestSupport[]
+  kind                 RequestKind
+  category             RepairCategory?
+  title                String
+  description          String?
+  quantity             Int?
+  status               MaintenanceStatus  @default(SUBMITTED)
+  estimatedCost        Decimal?           @db.Decimal(16, 0)
+  actualCost           Decimal?           @db.Decimal(16, 0)
+  assignedToId         String? // facilities (repairs) / general affairs (equipment) staff
+  assignedAt           DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  events               MaintenanceEvent[]
 
   @@index([universityId, status])
   @@index([dormitoryId, status])
@@ -701,7 +725,7 @@ model Attachment {
 model ChecklistTemplate {
   id           String            @id @default(uuid())
   universityId String
-  dormitoryId  String?           // null = applies to every dormitory of the university
+  dormitoryId  String? // null = applies to every dormitory of the university
   name         String
   isActive     Boolean           @default(true)
   createdById  String
@@ -790,7 +814,7 @@ model MessageTemplate {
 }
 
 model MessageBatch {
-  id              String      @id @default(uuid())
+  id              String             @id @default(uuid())
   universityId    String
   senderId        String
   senderName      String
@@ -802,10 +826,10 @@ model MessageBatch {
   scheduledAt     DateTime?
   status          BatchStatus
   totalRecipients Int
-  smsRecipients   Int         @default(0)
-  smsParts        Int         @default(0)
-  estimatedCost   Decimal?    @db.Decimal(16, 0)
-  createdAt       DateTime    @default(now())
+  smsRecipients   Int                @default(0)
+  smsParts        Int                @default(0)
+  estimatedCost   Decimal?           @db.Decimal(16, 0)
+  createdAt       DateTime           @default(now())
   recipients      MessageRecipient[]
 
   @@index([universityId, createdAt])
@@ -891,21 +915,21 @@ model HealthInspection {
 }
 
 model HealthResult {
-  id           String                @id @default(uuid())
+  id           String              @id @default(uuid())
   inspectionId String
-  inspection   HealthInspection      @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  inspection   HealthInspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
   universityId String
   dormitoryId  String
   position     Int
-  itemTitle    String                // snapshot: later edits of the checklist never change history
+  itemTitle    String // snapshot: later edits of the checklist never change history
   ok           Boolean
   description  String?
-  followStatus HealthFollowStatus?   // null when ok
-  actionTaken  String?               // supervisor: what was done
-  obstacles    String?               // supervisor: what is in the way
+  followStatus HealthFollowStatus? // null when ok
+  actionTaken  String? // supervisor: what was done
+  obstacles    String? // supervisor: what is in the way
   followUpById String?
   followUpAt   DateTime?
-  createdAt    DateTime              @default(now())
+  createdAt    DateTime            @default(now())
 
   @@index([dormitoryId, followStatus])
   @@index([universityId, followStatus])
@@ -922,6 +946,7 @@ model ShiftSettings {
   workdayEndHour Int      @default(8)
   holidayEndHour Int      @default(14)
   weeklyOffDays  Int[]    @default([5]) // JS weekday numbers: 0 = Sunday ... 5 = Friday ... 6 = Saturday
+  graceMinutes   Int      @default(15)
   updatedAt      DateTime @updatedAt
 }
 
@@ -1010,7 +1035,7 @@ model RoomScore {
   universityId String
   dormitoryId  String
   roomId       String
-  year         Int      // سال شمسی
+  year         Int // سال شمسی
   criterionId  String
   score        Int
   scoredById   String
@@ -1026,9 +1051,9 @@ model ModelRoomSelection {
   universityId String
   dormitoryId  String
   roomId       String
-  year         Int      // سال شمسی
-  totalScore   Float    // میانگین وزنی (۱ تا ۵)
-  breakdown    Json     // [{ title, weight, score }]
+  year         Int // سال شمسی
+  totalScore   Float // میانگین وزنی (۱ تا ۵)
+  breakdown    Json // [{ title, weight, score }]
   note         String?
   selectedById String
   createdAt    DateTime @default(now())
@@ -1040,7 +1065,7 @@ model ModelRoomSelection {
 // ============================ late arrivals (تأخیر در ورود) ============================
 
 enum LateKind {
-  EXCUSED   // موجه
+  EXCUSED // موجه
   UNEXCUSED // غیرموجه
 }
 
@@ -1062,4 +1087,68 @@ model LateArrival {
   @@unique([studentId, date])
   @@index([dormitoryId, date])
   @@index([studentId, kind, guardianNotifiedAt])
+}
+
+// Auditable approval of overtime worked during a specific presence record.
+model OvertimeApproval {
+  id            String                 @id @default(uuid())
+  universityId  String
+  dormitoryId   String
+  userId        String
+  shiftId       String?
+  linkedShiftId String? // next shift whose late arrival may explain this overtime
+  presenceId    String                 @unique
+  minutes       Int
+  status        OvertimeApprovalStatus @default(PENDING)
+  requestedAt   DateTime               @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@index([universityId, status])
+  @@index([dormitoryId, status])
+  @@index([userId, requestedAt])
+}
+
+// Operational incidents are separate from attendance timestamps and are never silently discarded.
+model ShiftIncident {
+  id                String            @id @default(uuid())
+  universityId      String
+  dormitoryId       String
+  userId            String?
+  shiftId           String?
+  presenceId        String?
+  type              ShiftIncidentType
+  occurredAt        DateTime          @default(now())
+  minutes           Int               @default(0)
+  deductibleMinutes Int               @default(0)
+  deductionWaived   Boolean           @default(false)
+  note              String?
+  resolvedAt        DateTime?
+  resolvedById      String?
+  resolutionNote    String?
+  createdAt         DateTime          @default(now())
+
+  @@unique([shiftId, type])
+  @@index([universityId, occurredAt])
+  @@index([dormitoryId, resolvedAt])
+  @@index([userId, occurredAt])
+}
+
+// Monthly required hours are configured per employee and month; no fixed payroll assumption is embedded.
+model MonthlyWorkTarget {
+  id              String   @id @default(uuid())
+  universityId    String
+  userId          String
+  month           DateTime @db.Date
+  requiredMinutes Int
+  note            String?
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([universityId, userId, month])
+  @@index([universityId, month])
 }

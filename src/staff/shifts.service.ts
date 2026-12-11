@@ -5,9 +5,9 @@ import { AuthUser } from '../common/auth-user';
 import { addDays, dateOnly, dateStr, daysBetween, tehranAt, todayTehran, weekdayOf } from '../common/dates';
 import { inScope, requireDormitory, requireUniversity } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateHolidaysDto, CreateShiftDto, GenerateShiftsDto, ListHolidaysDto, ListShiftsDto, ReplaceShiftDto, ShiftSettingsDto } from './dto/staff.dto';
+import { CreateHolidaysDto, CreateShiftDto, GenerateShiftsDto, ListHolidaysDto, ListShiftsDto, ReplaceShiftDto, ShiftSettingsDto, UpdateShiftDto, ResetShiftRangeDto } from './dto/staff.dto';
 
-const DEFAULTS = { startHour: 14, workdayEndHour: 8, holidayEndHour: 14, weeklyOffDays: [5] };
+const DEFAULTS = { startHour: 14, workdayEndHour: 8, holidayEndHour: 14, weeklyOffDays: [5], graceMinutes: 15 };
 type Rules = typeof DEFAULTS;
 
 /**
@@ -23,7 +23,7 @@ export class ShiftsService {
 
   private async rulesFor(universityId: string): Promise<Rules> {
     const s = await this.prisma.shiftSettings.findUnique({ where: { universityId } });
-    return s ? { startHour: s.startHour, workdayEndHour: s.workdayEndHour, holidayEndHour: s.holidayEndHour, weeklyOffDays: s.weeklyOffDays } : DEFAULTS;
+    return s ? { startHour: s.startHour, workdayEndHour: s.workdayEndHour, holidayEndHour: s.holidayEndHour, weeklyOffDays: s.weeklyOffDays, graceMinutes: s.graceMinutes ?? 15 } : DEFAULTS;
   }
 
   getSettings(actor: AuthUser) {
@@ -33,7 +33,7 @@ export class ShiftsService {
   async saveSettings(actor: AuthUser, dto: ShiftSettingsDto) {
     const universityId = requireUniversity(actor);
     if (dto.holidayEndHour < dto.workdayEndHour) throw new BadRequestException('holidayEndHour must not be earlier than workdayEndHour');
-    const data = { ...dto, weeklyOffDays: [...new Set(dto.weeklyOffDays)] };
+    const data = { ...dto, graceMinutes: dto.graceMinutes ?? 15, weeklyOffDays: [...new Set(dto.weeklyOffDays)] };
     const s = await this.prisma.shiftSettings.upsert({ where: { universityId }, create: { universityId, ...data }, update: data });
     await this.audit.log({ actor, action: 'shift.settings', entity: 'ShiftSettings', entityId: universityId, universityId, meta: { ...data } });
     return s;
@@ -201,6 +201,8 @@ export class ShiftsService {
 
   async list(actor: AuthUser, q: ListShiftsDto) {
     const where: Prisma.ShiftWhereInput = {
+      // Cancelled shifts stay out of ordinary planning/management views unless explicitly requested.
+      ...(q.includeCancelled === true ? {} : { cancelledAt: null }),
       ...(q.dormitoryId ? { dormitoryId: q.dormitoryId } : {}),
       ...(q.userId ? { userId: q.userId } : {}),
       ...(q.from || q.to ? { startsAt: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(q.to) } : {}) } } : {}),
@@ -217,6 +219,53 @@ export class ShiftsService {
       this.prisma.shift.count({ where }),
     ]);
     return { items, total, page: q.page, limit: q.limit };
+  }
+
+  /** Edit a future, not-yet-started shift. Existing attendance is never rewritten. */
+  async update(actor: AuthUser, id: string, dto: UpdateShiftDto) {
+    const shift = await this.prisma.shift.findUnique({ where: { id }, include: { dormitory: true } });
+    if (!shift || !inScope(actor, { universityId: shift.dormitory.universityId, dormitoryId: shift.dormitoryId })) throw new NotFoundException('Shift not found');
+    if (shift.cancelledAt) throw new ConflictException('شیفت لغوشده قابل ویرایش نیست');
+    if (shift.startsAt <= new Date()) throw new ConflictException('ویرایش عادی فقط برای شیفت‌هایی است که هنوز شروع نشده‌اند');
+    if (await this.prisma.staffPresence.count({ where: { shiftId: id } })) throw new ConflictException('برای این شیفت سابقه حضور ثبت شده است و امکان ویرایش عادی ندارد');
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : shift.startsAt;
+    const endsAt = dto.endsAt ? new Date(dto.endsAt) : shift.endsAt;
+    if (!(endsAt > startsAt)) throw new BadRequestException('زمان پایان باید بعد از زمان شروع باشد');
+    if (endsAt.getTime() - startsAt.getTime() > 30 * 3_600_000) throw new BadRequestException('مدت شیفت نمی‌تواند بیشتر از ۳۰ ساعت باشد');
+    const user = dto.userId ? await this.worker(actor, shift.dormitory, dto.userId) : null;
+    const userId = user?.id ?? shift.userId;
+    const conflicts = await this.prisma.shift.findMany({ where: { id: { not: id }, userId, cancelledAt: null, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, select: { id: true } });
+    if (conflicts.length) throw new ConflictException('برای این متصدی در بازه انتخابی شیفت دیگری ثبت شده است');
+    const leave = await this.prisma.leaveRequest.findFirst({ where: { requesterId: userId, status: LeaveStatus.APPROVED, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, select: { id: true } });
+    if (leave) throw new ConflictException('متصدی در این بازه مرخصی تأییدشده دارد');
+    const updated = await this.prisma.shift.update({ where: { id }, data: { userId, startsAt, endsAt, ...(dto.note !== undefined ? { note: dto.note } : {}) }, include: { user: { select: { id: true, firstName: true, lastName: true } } } });
+    await this.audit.log({ actor, action: 'shift.update', entity: 'Shift', entityId: id, universityId: shift.dormitory.universityId, meta: { before: { userId: shift.userId, startsAt: shift.startsAt.toISOString(), endsAt: shift.endsAt.toISOString(), note: shift.note }, after: { userId, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), note: updated.note } } });
+    return updated;
+  }
+
+  /** Atomic range reset: if any selected shift has started or has attendance, nothing is changed. */
+  async resetRange(actor: AuthUser, dto: ResetShiftRangeDto) {
+    if (dto.to < dto.from) throw new BadRequestException('تاریخ پایان بازه قبل از تاریخ شروع است');
+    const from = tehranAt(dto.from, 0);
+    const to = tehranAt(addDays(dto.to, 1), 0);
+    const where: Prisma.ShiftWhereInput = { cancelledAt: null, startsAt: { gte: from, lt: to } };
+    if (dto.dormitoryId) {
+      const dorm = await this.dormitory(actor, dto.dormitoryId);
+      where.dormitoryId = dorm.id;
+    } else if (actor.role === Role.DORM_SUPERVISOR) where.dormitoryId = requireDormitory(actor);
+    else where.dormitory = { universityId: requireUniversity(actor) };
+    const shifts = await this.prisma.shift.findMany({ where, select: { id: true, startsAt: true, userId: true, dormitoryId: true } });
+    if (!shifts.length) return { ok: true, cancelled: 0, message: 'در بازه انتخابی شیفت فعالی پیدا نشد' };
+    const now = new Date();
+    const started = shifts.filter((x) => x.startsAt <= now);
+    if (started.length) throw new ConflictException({ message: 'بازنشانی انجام نشد؛ حداقل یک شیفت در این بازه شروع شده است. هیچ شیفتی تغییر نکرد.', startedShiftCount: started.length, earliestStartedAt: started.sort((a,b) => a.startsAt.getTime()-b.startsAt.getTime())[0].startsAt });
+    const ids = shifts.map((x) => x.id);
+    const attendanceCount = await this.prisma.staffPresence.count({ where: { shiftId: { in: ids } } });
+    if (attendanceCount) throw new ConflictException('بازنشانی انجام نشد؛ برای یکی از شیفت‌ها سابقه حضور ثبت شده است. هیچ شیفتی تغییر نکرد.');
+    const result = await this.prisma.$transaction(async (tx) => tx.shift.updateMany({ where: { id: { in: ids }, cancelledAt: null, startsAt: { gt: now } }, data: { cancelledAt: now } }));
+    if (result.count !== ids.length) throw new ConflictException('وضعیت شیفت‌ها در حین عملیات تغییر کرده است؛ بازنشانی انجام نشد. دوباره فهرست را بررسی کنید.');
+    await this.audit.log({ actor, action: 'shift.reset_range', entity: 'ShiftRange', universityId: requireUniversity(actor), meta: { from: dto.from, to: dto.to, dormitoryId: dto.dormitoryId ?? (actor.role === Role.DORM_SUPERVISOR ? actor.dormitoryId : null), cancelledCount: result.count, shiftIds: ids } });
+    return { ok: true, cancelled: result.count, from: dto.from, to: dto.to };
   }
 
   /**

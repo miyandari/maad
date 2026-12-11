@@ -1,6 +1,6 @@
 // App shell cache: the pages open without internet. API calls are never cached here
 // (the page keeps its own offline copy of data in IndexedDB).
-const CACHE = "mad-shell-v1";
+const CACHE = "mad-shell-v7";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html"])));
   self.skipWaiting();

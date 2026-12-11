@@ -28,7 +28,11 @@ export class ListDormitoriesDto extends PaginationDto {
 }
 
 export class CreateBuildingDto {
-  @IsString() @IsNotEmpty() name: string;
+  @IsString() @IsNotEmpty() @MaxLength(120) name: string;
+}
+
+export class UpdateBuildingDto {
+  @IsString() @IsNotEmpty() @MaxLength(120) name: string;
 }
 
 export class CreateRoomDto {
@@ -48,6 +52,11 @@ export class BulkRoomsDto {
 }
 
 export class UpdateRoomDto {
+  @IsOptional() @IsString() @IsNotEmpty() @Matches(/^[\w-]{1,16}$/) number?: string;
   @IsOptional() @IsInt() floor?: number;
   @IsOptional() @IsInt() @Min(0) @Max(20) capacity?: number;
+}
+
+export class SetAttendanceQrDto {
+  @IsBoolean() enabled: boolean;
 }

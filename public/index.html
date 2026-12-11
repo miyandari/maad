@@ -380,7 +380,7 @@ const FA = {
   post: { ATTENDANT_DUTY: "تصدی‌گری", FOOD_DISTRIBUTION: "پخش غذا", ATTENDANCE_LIAISON: "رابط حضور و غیاب", HEALTH_LIAISON: "رابط بهداشت" },
   dormType: { OWNED: "ملکی", RENTED: "استیجاری", SELF_MANAGED_PARTNERSHIP: "خودگردان مشارکتی", SELF_MANAGED: "خودگردان" },
   employment: { OFFICIAL: "رسمی", CONTRACT: "قراردادی", CONTRACT_ARTICLE4: "قراردادی تبصره ۴", CORPORATE: "شرکتی", HOURLY: "ساعتی", PROJECT: "طرحی" },
-  degree: { BACHELOR: "کارشناسی", MASTER: "کارشناسی ارشد", DOCTORATE_GENERAL: "دکترای عمومی", PHD: "دکترای تخصصی (PhD)" },
+  degree: { BACHELOR_CONTINUOUS: "کارشناسی پیوسته", BACHELOR_DISCONTINUOUS: "کارشناسی ناپیوسته", MASTER_DISCONTINUOUS: "کارشناسی ارشد ناپیوسته", DOCTORATE_GENERAL: "دکتری عمومی", PHD: "دکتری تخصصی (Ph.D)", BACHELOR: "کارشناسی (اطلاعات قبلی)", MASTER: "کارشناسی ارشد (اطلاعات قبلی)" },
   guardianRel: { FATHER: "پدر", MOTHER: "مادر" },
   emergencyRel: { FRIEND: "دوست", BROTHER: "برادر", SISTER: "خواهر", RELATIVE: "نزدیکان" },
   reportCat: { FOOD_RECEIPT: "دریافت غذا", FOOD_DELIVERY: "تحویل اقلام غذایی", OFFICIAL_VISIT: "حضور مسئولین", UNEXPECTED_BEHAVIOR: "رفتار غیرمنتظره", OTHER: "سایر" },
@@ -409,6 +409,13 @@ const FA = {
 };
 const t = (map, k) => FA[map]?.[k] ?? k ?? "—";
 const opts = (map) => Object.entries(FA[map]).map(([value, label]) => ({ value, label }));
+const degreeOptions = [
+  { value: "BACHELOR_CONTINUOUS", label: "کارشناسی پیوسته" },
+  { value: "BACHELOR_DISCONTINUOUS", label: "کارشناسی ناپیوسته" },
+  { value: "MASTER_DISCONTINUOUS", label: "کارشناسی ارشد ناپیوسته" },
+  { value: "DOCTORATE_GENERAL", label: "دکتری عمومی" },
+  { value: "PHD", label: "دکتری تخصصی (Ph.D)" },
+];
 
 /* ---------- API ---------- */
 let token = localStorage.getItem("mad_token");
@@ -498,6 +505,17 @@ async function api(method, path, body) {
   }
   try { const d = await rawFetch(method, path, body); setOffline(false); return d; }
   catch (e) { if (e.status === 401 && token) logout(); throw e; }
+}
+
+async function downloadAuthenticated(path, fallbackName) {
+  const res = await fetch('/api' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  if (!res.ok) { let msg = 'دریافت فایل ناموفق بود'; try { const j = await res.json(); msg = j.message || msg; } catch {} throw new Error(msg); }
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename=([^;]+)/i);
+  const name = match ? match[1].replace(/"/g, '') : fallbackName;
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /* Offline-capable change: sent now, or queued on this device and sent automatically when the connection is back */
@@ -685,6 +703,7 @@ async function pDash(box) {
     for (const [k, v] of Object.entries(obj || {})) {
       if (k === "openPresence") { if (v && v.checkInAt) stats.push(["ورود ثبت‌شده", fmt(v.checkInAt)]); continue; }
       if (k === "upcomingShifts") { stats.push(["شیفت‌های ۲۴ ساعت آینده", Array.isArray(v) ? v.length : 0]); continue; }
+      if (k === 'freeBedRooms') continue;
       if (v && typeof v === "object" && !Array.isArray(v)) walk(v, (t("stat", k)) + " · ");
       else if (Array.isArray(v)) stats.push([prefix + t("stat", k), v.length]);
       else stats.push([prefix + t("stat", k), typeof v === "boolean" ? (v ? "بله" : "خیر") : v]);
@@ -704,6 +723,23 @@ async function pDash(box) {
         act("بررسی", () => { current = "maint"; render(); }, "warn"))));
   }
   box.append(card("داشبورد", h("div", { class: "grid" }, stats.map(([k, v]) => h("div", { class: "stat" }, h("b", {}, typeof v === "number" ? num(v) : v ?? "—"), h("span", {}, k))))));
+  if (d && Array.isArray(d.freeBedRooms)) {
+    const details = h('div', {});
+    const rows = d.freeBedRooms;
+    box.append(card('تخت‌های خالی',
+      h('p', { class: 'muted' }, 'برای مشاهده شماره اتاق‌هایی که تخت خالی دارند، دکمه زیر را انتخاب کنید.'),
+      h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' },
+        h('div', { class: 'stat' }, h('b', {}, num(rows.reduce((n, r) => n + r.freeBedCount, 0))), h('span', {}, 'تخت خالی در اتاق‌ها')),
+        act('نمایش اتاق‌های دارای تخت خالی', () => {
+          if (details.childElementCount) { details.replaceChildren(); return; }
+          details.append(table([
+            { h: 'خوابگاه', f: r => r.dormitoryName }, { h: 'ساختمان', f: r => r.buildingName },
+            { h: 'شماره اتاق', f: r => h('b', {}, r.roomNumber) },
+            { h: 'تعداد تخت خالی', f: r => num(r.freeBedCount) },
+            { h: 'شماره تخت‌های خالی', f: r => r.freeBedLabels.join('، ') || '—' },
+          ], rows, 'اتاقی با تخت خالی وجود ندارد.'));
+        }, 'ghost')), details));
+  }
   if (d && Array.isArray(d.upcomingShifts) && d.upcomingShifts.length) {
     box.append(card("شیفت‌های پیش‌رو", table([
       { h: "شروع", f: (x) => fmt(x.startsAt) }, { h: "پایان", f: (x) => fmt(x.endsAt) }, { h: "نوع", f: (x) => t("shiftType", x.type) },
@@ -895,6 +931,7 @@ async function pDorms(box) {
         const r = await api("GET", `/dormitories/${d.id}/summary`);
         toast(`${d.name}: ${num(r.buildings)} ساختمان، ${num(r.rooms)} اتاق، تخت تعریف‌شده ${num(r.definedBedCapacity)} از ظرفیت اسمی ${num(r.nominalCapacity)}`);
       }, "ghost"),
+      act("کد QR حضور", () => openDormitoryQr(d), "ghost"),
     ] },
   ];
   const drawD = () => holder.replaceChildren(table(cols, list.items.filter((d) => (!F.gender || d.gender === F.gender) && (!F.type || d.ownershipType === F.type)), "خوابگاهی با این فیلتر پیدا نشد."));
@@ -940,10 +977,28 @@ async function pStructure(box) {
   for (const b of blds) {
     const rooms = await api("GET", `/buildings/${b.id}/rooms`);
     box.append(card("ساختمان " + b.name,
-      h("p", { class: "muted" }, `${num(rooms.length)} اتاق`),
+      h("div", { class: "row", style: "justify-content:space-between;align-items:center" },
+        h("p", { class: "muted" }, `${num(rooms.length)} اتاق`),
+        h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
+          act("ویرایش ساختمان", () => modal("ویرایش نام ساختمان", [
+            { name: "name", label: "نام ساختمان", required: true, value: b.name },
+          ], "ذخیره تغییرات", async (d) => {
+            await api("PATCH", `/buildings/${b.id}`, d); toast("اطلاعات ساختمان ویرایش شد"); reload();
+          })),
+          ...(rooms.length === 0 ? [act("حذف ساختمان", async () => {
+            if (!confirm(`آیا از حذف ساختمان «${b.name}» مطمئن هستید؟ این عملیات قابل بازگشت نیست.`)) return;
+            await api("DELETE", `/buildings/${b.id}`); toast("ساختمان حذف شد"); reload();
+          }, "danger")] : []))),
       table([
         { h: "اتاق", f: (r) => r.number }, { h: "طبقه", f: (r) => r.floor ?? "—" },
         { h: "ظرفیت (تخت)", f: (r) => num(r.capacity) },
+        { h: "عملیات", f: (r) => act("ویرایش", () => modal("ویرایش اتاق " + r.number, [
+          { name: "number", label: "شماره اتاق", required: true, value: r.number },
+          { name: "floor", label: "طبقه", type: "number", value: r.floor ?? "" },
+          ...(r.type === "RESIDENTIAL" ? [{ name: "capacity", label: "ظرفیت (تخت)", type: "number", min: 0, max: 20, value: r.capacity }] : []),
+        ], "ذخیره تغییرات", async (d) => {
+          await api("PATCH", `/rooms/${r.id}`, d); toast("اطلاعات اتاق ویرایش شد"); reload();
+        })) },
       ], rooms, "اتاقی تعریف نشده است."),
       h("h3", { style: "margin-top:16px" }, "ساخت دسته‌ای اتاق"),
       formEl([
@@ -994,8 +1049,12 @@ function studentFields(st) {
     ...(st ? [] : [{ name: "nationalId", label: "کد ملی", required: true, ltr: true }]),
     { name: "firstName", label: "نام", required: true, value: v("firstName") },
     { name: "lastName", label: "نام خانوادگی", required: true, value: v("lastName") },
-    { name: "phone", label: "موبایل دانشجو", required: true, ltr: true, placeholder: "09123456789", value: v("phone") },
-    { name: "degree", label: "مقطع", type: "select", placeholder: "—", options: opts("degree"), value: v("degree") },
+    { name: "phone", label: "موبایل دانشجو", ltr: true, placeholder: "09123456789", value: v("phone") },
+    { name: "degree", label: "مقطع", type: "select", placeholder: "—", options: [
+      ...degreeOptions,
+      ...(v("degree") === "BACHELOR" ? [{ value: "BACHELOR", label: "کارشناسی (اطلاعات قبلی)" }] : []),
+      ...(v("degree") === "MASTER" ? [{ value: "MASTER", label: "کارشناسی ارشد (اطلاعات قبلی)" }] : []),
+    ], value: v("degree") },
     { name: "major", label: "رشته", value: v("major") },
     { name: "studentNumber", label: "شماره دانشجویی", ltr: true, value: v("studentNumber") },
     { name: "landline", label: "تلفن ثابت", ltr: true, value: v("landline") },
@@ -1005,9 +1064,101 @@ function studentFields(st) {
     { name: "emergencyContactPhone", label: "شماره تماس ضروری", ltr: true, value: v("emergencyContactPhone") },
   ];
 }
+async function pResidentsOverview(box) {
+  const search = h("input", { class: "input", placeholder: "جستجو بر اساس نام، نام خانوادگی، کد ملی یا شماره دانشجویی", style: "width:100%;max-width:560px" });
+  const dormFilter = h("select", { class: "input", style: "width:100%;max-width:280px" }, h("option", { value: "" }, "همه‌ی خوابگاه‌ها"));
+  const stats = h("div", { class: "stats-grid" });
+  const results = h("div", {});
+  let overview = null;
+  const draw = () => {
+    if (!overview) return;
+    const rows = overview.dormitories
+      .filter(d => !dormFilter.value || d.id === dormFilter.value)
+      .flatMap(d => d.students.map(s => ({ ...s, dormitoryName: d.name })));
+    stats.className = "grid";
+    stats.replaceChildren(
+      h("div", { class: "stat" }, h("b", {}, num(overview.totalResidents)), h("span", {}, "کل دانشجویان ساکن")),
+      h("div", { class: "stat" }, h("b", {}, num(rows.length)), h("span", {}, "دانشجویان در فهرست")),
+      h("div", { class: "stat" }, h("b", {}, num(overview.dormitories.length)), h("span", {}, "خوابگاه‌های فعال")),
+    );
+    results.replaceChildren(rows.length ? table([
+      { h: "نام و نام خانوادگی", f: s => `${s.firstName} ${s.lastName}` },
+      { h: "نام خوابگاه", f: s => s.dormitoryName },
+      { h: "شماره دانشجویی", f: s => s.studentNumber || "—" },
+      { h: "کد ملی", f: s => s.nationalId },
+      { h: "ساختمان / اتاق", f: s => `${s.buildingName} / ${s.roomNumber}` },
+      { h: "تخت", f: s => s.bedLabel || (s.assignmentKind === "FLOOR" ? "کف‌خواب" : s.assignmentKind === "EXTRA" ? "مازاد" : "—") },
+      { h: "وضعیت", f: s => tag(t("residency", s.status), s.status === "ON_LEAVE" ? "warn" : "ok") },
+    ], rows, "دانشجوی ساکنی با این مشخصات و فیلتر انتخاب‌شده پیدا نشد.") : h("p", { class: "muted" }, "دانشجوی ساکنی با این مشخصات و فیلتر انتخاب‌شده پیدا نشد."));
+  };
+  const run = async () => {
+    overview = await api("GET", `/students/residents-overview${search.value.trim() ? `?q=${encodeURIComponent(search.value.trim())}` : ""}`);
+    const selected = dormFilter.value;
+    dormFilter.replaceChildren(h("option", { value: "" }, "همه‌ی خوابگاه‌ها"), ...overview.dormitories.map(d => h("option", { value: d.id }, d.name)));
+    dormFilter.value = selected;
+    if (selected && !overview.dormitories.some(d => d.id === selected)) dormFilter.value = "";
+    draw();
+  };
+  search.addEventListener("keydown", e => { if (e.key === "Enter") run().catch(err => toast(err.message, "err")); });
+  dormFilter.addEventListener("change", draw);
+  box.append(card("فهرست یکپارچه دانشجویان ساکن",
+    h("p", { class: "muted" }, "همه‌ی دانشجویان ساکن در یک جدول نمایش داده می‌شوند. نام خوابگاه در ستون جداگانه آمده و می‌توانید فهرست را بر اساس خوابگاه محدود کنید."),
+    h("div", { class: "row", style: "align-items:center;flex-wrap:wrap" }, search, act("جستجو", () => run()), act("پاک‌کردن", () => { search.value = ""; dormFilter.value = ""; return run(); }),
+      act("خروجی Excel", () => { const p = new URLSearchParams({ format: 'xlsx' }); if (search.value.trim()) p.set('q', search.value.trim()); if (dormFilter.value) p.set('dormitoryId', dormFilter.value); return downloadAuthenticated('/students/residents-export?' + p.toString(), 'mad-residents.xlsx'); }, 'ghost'),
+      act("خروجی CSV", () => { const p = new URLSearchParams({ format: 'csv' }); if (search.value.trim()) p.set('q', search.value.trim()); if (dormFilter.value) p.set('dormitoryId', dormFilter.value); return downloadAuthenticated('/students/residents-export?' + p.toString(), 'mad-residents.csv'); }, 'ghost')), 
+    h("div", { class: "row", style: "align-items:center;margin-top:8px" }, h("label", {}, "فیلتر نام خوابگاه:"), dormFilter),
+    stats, results));
+  await run();
+}
+
+async function pStudentDirectory(box) {
+  const file = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', class: 'input' });
+  const result = h('div', { class: 'muted' }, 'هنوز فایلی بارگذاری نشده است.');
+  const upload = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    if (!file.files || !file.files[0]) return toast('ابتدا فایل اطلاعات دانشجویان را انتخاب کنید.', 'warn');
+    const fd = new FormData(); fd.append('file', file.files[0]); upload.disabled = true; upload.textContent = 'در حال بارگذاری…';
+    try {
+      const res = await fetch('/api/students/directory-import', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body: fd });
+      const data = await res.json(); if (!res.ok) throw new Error(data.message || 'بارگذاری ناموفق بود');
+      result.replaceChildren(
+        h('p', {}, `تعداد ردیف‌های فایل: ${num(data.totalRows)} — اطلاعات معتبر برای جستجو: ${num(data.inserted)} — ردیف‌های نامعتبر یا تکراری: ${num(data.rejected)}`),
+        h('p', { class: 'muted' }, data.replaced ? 'فایل جدید با موفقیت جایگزین فایل مرجع قبلی شد. اطلاعات این فایل به جدول دانشجویان اضافه نشده است.' : 'فایل مرجع پردازش شد.')
+      );
+      if (data.errors?.length) result.append(table([{ h: 'ردیف فایل', f: x => num(x.row) }, { h: 'علت', f: x => x.reason }], data.errors, ''));
+      toast('فایل مرجع با موفقیت جایگزین شد.');
+    } catch (e) { toast(e.message, 'err'); } finally { upload.disabled = false; upload.textContent = 'بارگذاری و پردازش فایل'; }
+  } }, 'بارگذاری و پردازش فایل');
+  box.append(card('بارگذاری فایل مرجع اطلاعات دانشجویان',
+    h('p', { class: 'muted' }, 'فایل نمونه را دریافت کنید و اطلاعات دانشجویان همین دانشگاه را در ستون‌های آن وارد کنید. هر بار بارگذاری فایل معتبر جدید، کل فایل مرجع قبلی را جایگزین می‌کند؛ اطلاعات فایل قبلی با فایل جدید ادغام نمی‌شود. اگر فایل جدید نامعتبر باشد، فایل فعال قبلی حفظ خواهد شد.'),
+    h('p', { class: 'muted' }, 'این فایل فقط برای جستجو و تکمیل خودکار فرم ثبت دانشجو استفاده می‌شود و اطلاعات آن مستقیماً وارد فهرست دانشجویان سامانه نمی‌شود. سرپرست پس از بررسی و اصلاح اطلاعات، با زدن دکمه ثبت، دانشجو را در خوابگاه خود ثبت می‌کند.'),
+    h('div', { class: 'row', style: 'align-items:end;flex-wrap:wrap' }, h('label', {}, 'فایل Excel یا CSV (حداکثر ۱۰ مگابایت)', file), act('دانلود فایل نمونه Excel', () => downloadAuthenticated('/students/directory-template', 'mad-student-directory-template.xlsx'), 'ghost'), upload), result));
+}
+
 async function pStudents(box) {
-  box.append(card("دانشجوی جدید", h("p", { class: "muted" }, "پسرانه یا دخترانه بودن دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."),
-    formEl(studentFields(), "ثبت دانشجو", async (d) => { await api("POST", "/students", d); toast("دانشجو ثبت شد"); reload(); })));
+  const newStudentForm = formEl(studentFields(), "ثبت دانشجو", async (d) => { await api("POST", "/students", d); toast("دانشجو ثبت شد"); reload(); });
+  const nationalIdInput = newStudentForm.elements.nationalId;
+  if (nationalIdInput) nationalIdInput.addEventListener('blur', async () => {
+    const nationalId = nationalIdInput.value.trim();
+    if (!/^[0-9۰-۹٠-٩]{10}$/.test(nationalId)) return;
+    try {
+      const ref = await api('GET', `/students/directory-lookup?nationalId=${encodeURIComponent(nationalId)}`);
+      const populated = [];
+      for (const key of ['firstName', 'lastName', 'studentNumber', 'phone', 'landline', 'major', 'degree', 'guardianPhone']) {
+        const input = newStudentForm.elements[key];
+        const value = ref[key];
+        // Ignore empty reference fields so they never erase supervisor input.
+        if (input && value !== null && value !== undefined && String(value).trim() !== '') {
+          input.value = String(value).trim();
+          populated.push(key);
+        }
+      }
+      toast(populated.length
+        ? `اطلاعات مرجع پیدا شد؛ ${populated.length} فیلد تکمیل شد. لطفاً مشخصات را بررسی و در صورت نیاز اصلاح کنید.`
+        : 'رکورد مرجع پیدا شد، اما اطلاعات قابل استفاده‌ای در آن ثبت نشده است؛ مشخصات را دستی تکمیل کنید.',
+        populated.length ? 'ok' : 'warn');
+    } catch (e) { if (e.status === 404) toast('این کد ملی در فهرست بارگذاری‌شده پیدا نشد؛ اطلاعات را دستی وارد کنید.', 'warn'); else toast(e.message, 'err'); }
+  });
+  box.append(card("دانشجوی جدید", h("p", { class: "muted" }, "با واردکردن کد ملی، اطلاعات فهرست مرجع جستجو می‌شود. مشخصات را بررسی و در صورت نیاز اصلاح کنید؛ سپس ثبت نهایی را انجام دهید. جنسیت دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."), newStudentForm));
   const list = await api("GET", "/students?limit=100");
   box.append(card("دانشجویان", table([
     { h: "نام", f: (s) => fullName(s) }, { h: "کد ملی", f: (s) => s.nationalId }, { h: "موبایل", f: (s) => s.phone || "—" },
@@ -1585,13 +1736,30 @@ async function pShiftActivity(box) {
           { h: "وضعیت", f: (r) => [
             r.flag === "NO_ACTIVITY" ? tag("بدون هیچ فعالیت", "bad") : r.flag === "LONG_GAP" ? tag("فاصله‌ی طولانی", "warn") : tag("عادی", "ok"),
             r.unscheduled ? tag("بدون شیفت", "warn") : null, r.closedByManager ? tag("بسته‌شده توسط مدیر", "") : null] },
-          { h: "", f: (r) => r.open ? act("بستن حضور", () => modal("بستن حضور باز " + r.name, [
+          { h: "", f: (r) => [r.open ? act("بستن حضور", () => modal("بستن حضور باز " + r.name, [
             { name: "note", label: "دلیل (مثلاً فراموشی ثبت خروج)", required: true },
             { name: "at", label: "ساعت واقعی خروج (اختیاری)", type: "datetime-local" },
-          ], "ثبت", async (d) => { await api("POST", `/presence/${r.presenceId}/close`, { note: d.note, ...(d.at ? { at: new Date(d.at).toISOString() } : {}) }); toast("حضور بسته شد"); draw(); }), "warn") : "" },
+          ], "ثبت", async (d) => { await api("POST", `/presence/${r.presenceId}/close`, { note: d.note, ...(d.at ? { at: new Date(d.at).toISOString() } : {}) }); toast("حضور بسته شد"); draw(); }), "warn") : null,
+          !r.open ? act("اصلاح زمان", () => modal("اصلاح سابقه حضور " + r.name, [
+            { name: "checkInAt", label: "زمان ورود", type: "datetime-local", required: true, value: localInput(r.checkInAt) },
+            { name: "checkOutAt", label: "زمان خروج", type: "datetime-local", value: r.checkOutAt ? localInput(r.checkOutAt) : "" },
+            { name: "reason", label: "دلیل اصلاح (اجباری)", type: "textarea", required: true },
+          ], "ثبت اصلاح", async (d) => { await api("PUT", `/presence/${r.presenceId}/correction`, { checkInAt: new Date(d.checkInAt).toISOString(), ...(d.checkOutAt ? { checkOutAt: new Date(d.checkOutAt).toISOString() } : {}), reason: d.reason }); toast("اصلاح ثبت شد و سابقه قبلی در گزارش ممیزی نگهداری شد"); draw(); }), "ghost") : null] },
         ], rows, "در این بازه حضوری ثبت نشده است."));
     } catch (e) { toast(e.message, "err"); }
   };
+  const manualStaff = (await api("GET", "/users?limit=100&role=ATTENDANT")).items || [];
+  const manualService = (await api("GET", "/users?limit=100&role=SERVICE_STAFF")).items || [];
+  const manualUsers = [...manualStaff, ...manualService];
+  box.append(card("ثبت دستی حضور (هنگام اختلال برنامه)",
+    h("p", { class: "muted" }, "این ثبت فقط توسط مدیر سیستم یا سرپرست انجام می‌شود و نام ثبت‌کننده، زمان ثبت و دلیل در سابقه ممیزی نگهداری می‌شود."),
+    act("ثبت حضور دستی", () => modal("ثبت دستی حضور", [
+      { name: "userId", label: "کارمند", type: "select", required: true, options: manualUsers.map(u => ({ value: u.id, label: fullName(u) })) },
+      ...(!supervisor ? [{ name: "dormitoryId", label: "خوابگاه", type: "select", required: true, options: dorms.map(d => ({ value: d.id, label: d.name })) }] : []),
+      { name: "checkInAt", label: "زمان ورود واقعی", type: "datetime-local", required: true },
+      { name: "checkOutAt", label: "زمان خروج واقعی", type: "datetime-local", required: true },
+      { name: "reason", label: "دلیل ثبت دستی", type: "textarea", required: true },
+    ], "ثبت حضور", async d => { await api("POST", "/presence/manual", d); toast("حضور دستی ثبت شد"); draw(); }), "ok")));
   box.append(card("فعالیت در شیفت",
     h("p", { class: "muted" }, "عملکرد متصدی از روی کارهایی که خودش در برنامه ثبت کرده (حضور و غیاب، گزارش، ارجاع، تعمیرات). اگر در یک حضور مدت طولانی هیچ کاری ثبت نشده باشد، علامت می‌خورد."),
     h("div", { class: "filters" },
@@ -1609,19 +1777,20 @@ async function pPsychPresence(box) {
   for (const p of plans) if (p.isActive) dorm[p.dormitoryId] = p.dormitory?.name || "";
   const sel = h("select", { style: "max-width:280px" }, h("option", { value: "" }, "انتخاب خوابگاه"), Object.entries(dorm).map(([id, name]) => h("option", { value: id }, name)));
   box.append(card("حضور من در خوابگاه",
-    h("p", { class: "muted" }, "اعلام حضور در روز و ساعت برنامه‌ی ثبت‌شده توسط اداره مشاوره پذیرفته می‌شود؛ در غیر این صورت «خارج از برنامه» ثبت و برای اداره مشاوره نمایش داده می‌شود."),
-    cur ? h("div", {}, h("p", {}, "از ساعت ", fmt(cur.checkInAt), cur.dormitoryId && dorm[cur.dormitoryId] ? " در " + dorm[cur.dormitoryId] : "", cur.unscheduled ? " (خارج از برنامه)" : "", cur.queued ? " (هنوز به سرور ارسال نشده)" : "", " حاضر هستید."),
-      act("اعلام خروج", async () => {
-        const r = await mutate("POST", "/presence/check-out", await withFix({ clientTime: new Date().toISOString() }), "اعلام خروج");
-        if (r.queued) await putCache("/presence/me", null); else toast("خروج ثبت شد");
-        reload();
+    h("p", { class: "muted" }, "برای ورود و خروج، کد QR ثابت نصب‌شده در همان خوابگاه را با دوربین گوشی اسکن کنید. موقعیت مکانی گوشی نیز کنترل می‌شود."),
+    cur ? h("div", {}, h("p", {}, "از ساعت ", fmt(cur.checkInAt), cur.dormitoryId && dorm[cur.dormitoryId] ? " در " + dorm[cur.dormitoryId] : "", cur.unscheduled ? " (خارج از برنامه)" : "", cur.queued ? " (در صف ارسال)" : ""),
+      act("اعلام خروج و اسکن QR", async () => {
+        const qrToken = await scanAttendanceQr(); if (!qrToken) return;
+        const loc = await getFreshFix();
+        await api("POST", "/presence/check-out", { qrToken, clientTime: new Date().toISOString(), location: loc });
+        toast("خروج با موفقیت ثبت شد"); reload();
       }, "warn"))
-      : h("div", { class: "row" }, sel, act("اعلام حضور", async () => {
+      : h("div", { class: "row" }, sel, act("اعلام حضور و اسکن QR", async () => {
         if (!sel.value) throw new Error("خوابگاه را انتخاب کنید");
-        const now = new Date().toISOString();
-        const r = await mutate("POST", "/presence/check-in", await withFix({ dormitoryId: sel.value, clientTime: now }), "اعلام حضور روانشناس");
-        if (r.queued) await putCache("/presence/me", { checkInAt: now, dormitoryId: sel.value, unscheduled: false, queued: true }); else toast("حضور ثبت شد");
-        reload();
+        const qrToken = await scanAttendanceQr(); if (!qrToken) return;
+        const loc = await getFreshFix(); const now = new Date().toISOString();
+        await api("POST", "/presence/check-in", { dormitoryId: sel.value, qrToken, clientTime: now, location: loc });
+        toast("حضور با موفقیت ثبت شد"); reload();
       }, "ok"))));
   await visitsCard(box, "برنامه‌ی من در ۱۴ روز آینده");
 }
@@ -1696,24 +1865,105 @@ async function pLeaves(box) {
   ], list.items)));
 }
 
+let qrScannerInstance = null;
+function loadScriptOnce(src, globalName) {
+  if (window[globalName]) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[data-mad-src="${src}"]`);
+    if (existing) { existing.addEventListener("load", resolve, { once: true }); existing.addEventListener("error", reject, { once: true }); return; }
+    const script = document.createElement("script"); script.src = src; script.async = true; script.dataset.madSrc = src;
+    script.onload = resolve; script.onerror = () => reject(new Error("کتابخانه اسکن QR بارگذاری نشد؛ اتصال اینترنت را بررسی کنید."));
+    document.head.append(script);
+  });
+}
+async function scanAttendanceQr() {
+  if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") throw new Error("برای استفاده از دوربین، نسخه وب باید با HTTPS باز شود.");
+  await loadScriptOnce("/vendor/html5-qrcode/html5-qrcode.min.js", "Html5Qrcode");
+  return new Promise((resolve, reject) => {
+    const overlay = h("div", { class: "overlay" });
+    const videoBox = h("div", { id: "mad-qr-reader", style: "width:min(100%,420px);margin:12px auto;overflow:hidden;border-radius:14px" });
+    let finished = false;
+    const close = async (value, error) => {
+      if (finished) return; finished = true;
+      try { if (qrScannerInstance) { await qrScannerInstance.stop(); await qrScannerInstance.clear(); } } catch {}
+      qrScannerInstance = null; overlay.remove();
+      if (error) reject(error); else resolve(value);
+    };
+    overlay.append(h("div", { class: "modal", style: "max-width:520px" }, h("h3", {}, "اسکن کد QR خوابگاه"),
+      h("p", { class: "muted" }, "دوربین پشت گوشی را به سمت کد QR نصب‌شده در خوابگاه بگیرید."), videoBox,
+      h("button", { class: "btn ghost", type: "button", onclick: () => close(null) }, "انصراف")));
+    document.body.append(overlay);
+    try {
+      qrScannerInstance = new Html5Qrcode("mad-qr-reader", { verbose: false });
+      qrScannerInstance.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1 },
+        (decoded) => close(decoded.trim()), () => {}).catch((e) => close(null, new Error("دسترسی به دوربین ممکن نشد. مجوز دوربین مرورگر را فعال کنید و مطمئن شوید صفحه با HTTPS باز شده است. " + (e?.message || ""))));
+    } catch (e) { close(null, new Error("راه‌اندازی دوربین ناموفق بود: " + (e?.message || e))); }
+  });
+}
+async function getFreshFix() {
+  if (!navigator.geolocation) throw new Error("مرورگر از موقعیت‌یابی پشتیبانی نمی‌کند.");
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+    (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
+    (e) => reject(new Error(e.code === 1 ? "اجازه دسترسی به موقعیت مکانی داده نشد؛ مجوز Location را فعال کنید." : "موقعیت مکانی دریافت نشد؛ GPS گوشی را روشن کنید و دوباره تلاش کنید.")),
+    { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }));
+}
+async function openDormitoryQr(dorm) {
+  const overlay = h("div", { class: "overlay" });
+  const qrHolder = h("div", { id: "mad-dorm-qr", style: "width:280px;height:280px;margin:12px auto;padding:12px;background:#fff;display:flex;align-items:center;justify-content:center" });
+  const status = h("p", { class: "muted", style: "text-align:center" }, "در حال بررسی وضعیت کد QR…");
+  const close = () => overlay.remove();
+  const render = async (fresh) => {
+    qrHolder.replaceChildren();
+    if (!fresh.configured) return;
+    if (fresh.qrPayload && fresh.enabled) {
+      await loadScriptOnce("/vendor/qrcodejs/qrcode.min.js", "QRCode");
+      new QRCode(qrHolder, { text: fresh.qrPayload, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+    }
+  };
+  const controls = h("div", { class: "row", style: "justify-content:center;flex-wrap:wrap" });
+  const refresh = async () => { const latest = await api("GET", `/dormitories/${dorm.id}/attendance-qr`); status.textContent = latest.configured ? (latest.enabled && latest.qrPayload ? "کد فعال است؛ همین تصویر را چاپ و در محل مناسب خوابگاه نصب کنید." : "کد غیرفعال است.") : "ابتدا مختصات خوابگاه و شعاع مجاز GPS را در ویرایش خوابگاه ثبت کنید."; controls.replaceChildren();
+    if (latest.configured) {
+      if (latest.version > 0 && latest.enabled) controls.append(act("غیرفعال‌کردن کد", async () => { await api("PATCH", `/dormitories/${dorm.id}/attendance-qr`, { enabled: false }); await refresh(); }, "warn"));
+      else if (latest.version > 0) controls.append(act("فعال‌کردن کد", async () => { await api("PATCH", `/dormitories/${dorm.id}/attendance-qr`, { enabled: true }); await refresh(); }, "ok"));
+      controls.append(act(latest.version > 0 ? "ساخت کد جدید / ابطال قبلی" : "ساخت کد QR", async () => { if (latest.version > 0 && !confirm("کد قبلی فوراً باطل می‌شود. کد جدید را باید دوباره چاپ و نصب کنید. ادامه می‌دهید؟")) return; await api("POST", `/dormitories/${dorm.id}/attendance-qr/rotate`, {}); await refresh(); toast(latest.version > 0 ? "کد جدید ساخته شد؛ QR قبلی دیگر معتبر نیست." : "کد QR ساخته شد؛ آن را چاپ و نصب کنید."); }, "ghost"));
+      if (latest.qrPayload && latest.enabled) controls.append(act("چاپ QR", () => printDormitoryQr(dorm.name, qrHolder), "ghost"));
+    }
+    await render(latest);
+  };
+  overlay.append(h("div", { class: "modal", style: "max-width:560px" }, h("h3", {}, "کد ثابت حضور و خروج — " + dorm.name), status, qrHolder, controls, h("p", { class: "muted" }, "همین QR برای اعلام حضور و اعلام خروج استفاده می‌شود. با ساخت کد جدید، نسخه قبلی فوراً از اعتبار خارج می‌شود."), h("button", { class: "btn ghost", type: "button", onclick: close }, "بستن")));
+  document.body.append(overlay);
+  await refresh();
+}
+function printDormitoryQr(name, holder) {
+  const canvas = holder.querySelector("canvas"); const img = holder.querySelector("img");
+  const src = canvas ? canvas.toDataURL("image/png") : img?.src;
+  if (!src) return toast("تصویر QR هنوز آماده نیست", "err");
+  const safeName = String(name).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  const w = window.open("", "_blank", "width=700,height=800");
+  if (!w) return toast("اجازه بازشدن پنجره چاپ را به مرورگر بدهید", "err");
+  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>QR حضور ${safeName}</title><style>body{font-family:Tahoma,Arial;text-align:center;padding:35px}img{width:360px;height:360px;image-rendering:pixelated}.hint{font-size:14px;color:#444;margin-top:24px}</style><h1>کد حضور و خروج کارکنان</h1><h2>${safeName}</h2><img src="${src}"><p class="hint">برای اعلام حضور و اعلام خروج، همین کد را با گوشی اسکن کنید.</p><script>window.onload=()=>window.print()<\/script></html>`);
+  w.document.close();
+}
+
 async function pPresence(box) {
   const cur = await api("GET", "/presence/me");
   const note = h("textarea", { rows: 2, placeholder: "یادداشت تحویل شیفت (اختیاری)", style: "margin-bottom:8px" });
   const outNote = h("textarea", { rows: 2, placeholder: "گزارش تحویل شیفت به سرپرست / متصدی بعدی (اختیاری)", style: "margin-bottom:8px" });
   box.append(card("حضور من",
-    cur ? h("p", {}, "از ساعت ", fmt(cur.checkInAt), " حاضر هستید.", cur.unscheduled ? " (بدون شیفت تعریف‌شده)" : "", cur.queued ? " (هنوز به سرور ارسال نشده)" : "") : h("p", { class: "muted" }, "در حال حاضر حضور ثبت نشده است."),
-    cur ? h("div", {}, me.role === "ATTENDANT" ? outNote : null, act("اعلام خروج", async () => {
-        const r = await mutate("POST", "/presence/check-out", await withFix({ clientTime: new Date().toISOString(), ...(outNote.value.trim() ? { handoverNote: outNote.value.trim() } : {}) }), "اعلام خروج");
-        if (r.queued) await putCache("/presence/me", null); else toast("خروج ثبت شد");
-        reload();
+    h("p", { class: "muted" }, "اعلام حضور و خروج فقط با اسکن QR ثابت نصب‌شده در خوابگاه و تأیید موقعیت مکانی گوشی انجام می‌شود. برای این کار از گوشی خودتان وارد نسخه وب ماد شوید؛ نیازی به دوربین رایانه نیست."),
+    cur ? h("p", {}, "از ساعت ", fmt(cur.checkInAt), " حاضر هستید.", cur.unscheduled ? " (بدون شیفت تعریف‌شده)" : "", cur.queued ? " (در صف ارسال)" : "") : h("p", { class: "muted" }, "در حال حاضر حضور ثبت نشده است."),
+    cur ? h("div", {}, me.role === "ATTENDANT" ? outNote : null, act("اعلام خروج و اسکن QR", async () => {
+        const qrToken = await scanAttendanceQr(); if (!qrToken) return;
+        const location = await getFreshFix();
+        await api("POST", "/presence/check-out", { qrToken, location, clientTime: new Date().toISOString(), ...(outNote.value.trim() ? { handoverNote: outNote.value.trim() } : {}) });
+        toast("خروج با موفقیت ثبت شد"); reload();
       }, "warn"))
-        : h("div", {}, me.role === "ATTENDANT" ? note : null, act("اعلام حضور", async () => {
-            const now = new Date().toISOString();
-            const body = { clientTime: now, ...(note.value.trim() ? { handoverNote: note.value.trim() } : {}) };
-            const r = await mutate("POST", "/presence/check-in", await withFix(body), "اعلام حضور");
-            if (r.queued) await putCache("/presence/me", { checkInAt: now, unscheduled: false, queued: true }); else toast("حضور ثبت شد");
-            reload();
-          }, "ok"))));
+      : h("div", {}, me.role === "ATTENDANT" ? note : null, act("اعلام حضور و اسکن QR", async () => {
+          const qrToken = await scanAttendanceQr(); if (!qrToken) return;
+          const location = await getFreshFix(); const now = new Date().toISOString();
+          await api("POST", "/presence/check-in", { qrToken, location, clientTime: now, ...(note.value.trim() ? { handoverNote: note.value.trim() } : {}) });
+          toast("حضور با موفقیت ثبت شد"); reload();
+        }, "ok"))));
 }
 
 /* ---------- dormitory reports ---------- */
@@ -1788,8 +2038,11 @@ function parseDateLine(line) {
 }
 
 /* ---------- shifts ---------- */
-function shiftsPath() {
-  return `/shifts?limit=100&from=${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}`;
+function shiftsPath(filters = {}) {
+  const q = new URLSearchParams({ limit: "100", from: new Date(Date.now() - 86400000).toISOString().slice(0, 10) });
+  if (filters.dormitoryId) q.set("dormitoryId", filters.dormitoryId);
+  if (filters.includeCancelled) q.set("includeCancelled", "true");
+  return `/shifts?${q.toString()}`;
 }
 async function pShifts(box) {
   const isMgr = me.role === "SYSTEM_MANAGER";
@@ -1860,6 +2113,8 @@ async function pShifts(box) {
       formEl([...dormField, { name: "userId", label: "متصدی", type: "select", required: true, placeholder: "انتخاب", options: attOptions },
         { name: "date", label: "روز شروع شیفت", type: "date", required: true }, { name: "note", label: "توضیح" }], "ثبت شیفت", async (d) => {
         if (!isMgr) d.dormitoryId = me.dormitoryId;
+        if (d.startsAt) d.startsAt = new Date(`${d.startsAt}:00+03:30`).toISOString();
+        if (d.endsAt) d.endsAt = new Date(`${d.endsAt}:00+03:30`).toISOString();
         await api("POST", "/shifts", d); toast("شیفت ثبت شد"); reload();
       })));
     box.append(card("شیفت با زمان دلخواه",
@@ -1869,8 +2124,49 @@ async function pShifts(box) {
         await api("POST", "/shifts", d); toast("شیفت ثبت شد"); reload();
       })));
   }
-  const list = await api("GET", shiftsPath());
-  box.append(card(canEdit ? "شیفت‌ها" : "شیفت‌های من", table([
+  if (canEdit) {
+    const resetFields = [
+      ...(isMgr ? [{ name: "dormitoryId", label: "خوابگاه", type: "select", required: true, placeholder: "انتخاب خوابگاه", options: dorms.map((d) => ({ value: d.id, label: d.name })) }] : []),
+      { name: "from", label: "از تاریخ", type: "date", required: true },
+      { name: "to", label: "تا تاریخ", type: "date", required: true },
+    ];
+    box.append(card("بازنشانی شیفت‌بندی در یک بازه",
+      h("p", { class: "muted" }, "تمام شیفت‌های فعال در بازه انتخابی فقط در صورتی لغو گروهی می‌شوند که زمان شروع هیچ‌کدام نرسیده باشد و برای آن‌ها سابقه حضور ثبت نشده باشد. این عملیات سوابق را حذف فیزیکی نمی‌کند."),
+      formEl(resetFields, "بررسی و بازنشانی برنامه", async (d) => {
+        if (d.to < d.from) throw new Error("تاریخ پایان باید بعد از تاریخ شروع باشد");
+        if (!confirm("برنامه شیفت‌های این بازه از برنامه فعال خارج می‌شود. ادامه می‌دهید؟")) return;
+        const payload = { from: d.from, to: d.to };
+        if (isMgr) payload.dormitoryId = d.dormitoryId;
+        const r = await api("POST", "/shifts/reset-range", payload);
+        toast(`${num(r.cancelled)} شیفت از برنامه فعال خارج شد.`);
+        reload();
+      }, "bad")));
+  }
+
+  // Manager filters are shared by the shift-management list. Cancelled shifts remain hidden by default.
+  const listFilters = { dormitoryId: "", includeCancelled: false };
+  const listFilterBox = h("div", { class: "row", style: "align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap" });
+  let listDormSel = null;
+  if (isMgr) {
+    listDormSel = h("select", { style: "max-width:280px" },
+      h("option", { value: "" }, "همه خوابگاه‌ها"),
+      dorms.map((d) => h("option", { value: d.id }, d.name)));
+    listDormSel.addEventListener("change", async () => { listFilters.dormitoryId = listDormSel.value; await refreshShiftList(); });
+    listFilterBox.append(h("label", {}, "فیلتر خوابگاه: "), listDormSel);
+  }
+  const cancelledWrap = h("label", { class: "row", style: "gap:7px;align-items:center;cursor:pointer" });
+  const cancelledToggle = h("input", { type: "checkbox", checked: false });
+  cancelledToggle.addEventListener("change", async () => { listFilters.includeCancelled = cancelledToggle.checked; await refreshShiftList(); });
+  cancelledWrap.append(cancelledToggle, "نمایش شیفت‌های لغوشده");
+  if (isMgr) listFilterBox.append(cancelledWrap);
+  const shiftListCard = card(canEdit ? "شیفت‌ها" : "شیفت‌های من", listFilterBox);
+  const shiftTableHost = h("div");
+  shiftListCard.append(shiftTableHost);
+  box.append(shiftListCard);
+
+  const renderShiftRows = (items) => {
+    shiftTableHost.innerHTML = "";
+    shiftTableHost.append(table([
     { h: "متصدی", f: (x) => fullName(x.user) + (x.user?.isStudentWorker ? " (کار دانشجویی)" : "") },
     { h: "خوابگاه", f: (x) => dormName[x.dormitoryId] || (x.dormitoryId === me.dormitoryId ? "خوابگاه من" : "خوابگاه دیگر") },
     { h: "شروع", f: (x) => fmt(x.startsAt) }, { h: "پایان", f: (x) => fmt(x.endsAt) },
@@ -1878,13 +2174,43 @@ async function pShifts(box) {
     { h: "نوع", f: (x) => tag(t("shiftType", x.type), x.type === "REGULAR" ? "" : "warn") },
     { h: "توضیح", f: (x) => x.note || "—" },
     { h: "", f: (x) => x.cancelledAt ? tag("لغوشده", "bad") : canEdit ? [
+      new Date(x.startsAt) > new Date() ? act("ویرایش", () => {
+        const localInput = (v) => { const d = new Date(new Date(v).getTime() + 210 * 60000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}T${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")}`; };
+        modal("ویرایش شیفت متصدی", [
+          { name: "userId", label: "متصدی", type: "select", required: true, value: x.userId, options: [...selfOpt, ...attendants.map((u) => ({ value: u.id, label: fullName(u) + (u.isStudentWorker ? " (کار دانشجویی)" : "") }))] },
+          { name: "startsAt", label: "زمان شروع", type: "datetime-local", required: true, value: localInput(x.startsAt) },
+          { name: "endsAt", label: "زمان پایان", type: "datetime-local", required: true, value: localInput(x.endsAt) },
+          { name: "note", label: "توضیح", value: x.note || "" },
+        ], "ذخیره تغییرات", async (d) => {
+          const toShiftIso = (value, label) => {
+            const raw = String(value || "").trim();
+            // jdatetime normally returns Gregorian YYYY-MM-DDTHH:mm. Also accept
+            // a complete ISO timestamp in case the form/browser supplies one.
+            const date = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)
+              ? new Date(`${raw}:00+03:30`)
+              : new Date(raw);
+            if (!raw || !Number.isFinite(date.getTime())) throw new Error(`زمان ${label} معتبر نیست؛ تاریخ و ساعت را دوباره انتخاب کنید.`);
+            return date.toISOString();
+          };
+          d.startsAt = toShiftIso(d.startsAt, "شروع");
+          d.endsAt = toShiftIso(d.endsAt, "پایان");
+          if (new Date(d.endsAt) <= new Date(d.startsAt)) throw new Error("زمان پایان باید بعد از زمان شروع باشد.");
+          await api("PUT", `/shifts/${x.id}`, d); toast("شیفت ویرایش شد"); reload();
+        });
+      }, "ghost") : null,
       new Date(x.endsAt) > new Date() ? act("جایگزین", () => modal("جایگزین کردن " + fullName(x.user) + " در این شیفت",
         [{ name: "userId", label: "چه کسی جای او بیاید؟", type: "select", required: true, placeholder: "انتخاب",
           options: [...selfOpt, ...attendants.filter((u) => u.id !== x.userId).map((u) => ({ value: u.id, label: fullName(u) + (u.isStudentWorker ? " (کار دانشجویی)" : "") + (isMgr && u.dormitoryId ? " — " + (dormName[u.dormitoryId] || "") : "") }))].filter((o) => o.value !== x.userId) },
          { name: "note", label: "توضیح (مثلاً مرخصی استعلاجی)" }], "جایگزین کن",
         async (d) => { await api("POST", `/shifts/${x.id}/replace`, d); toast("شیفت جایگزین شد"); reload(); }), "warn") : null,
       act("لغو", async () => { await api("POST", `/shifts/${x.id}/cancel`); reload(); }, "bad")] : null },
-  ], list.items, "شیفتی ثبت نشده است.")));
+  ], items, "شیفتی برای فیلترهای انتخاب‌شده وجود ندارد."));
+  };
+  async function refreshShiftList() {
+    const list = await api("GET", shiftsPath(listFilters));
+    renderShiftRows(list.items || []);
+  }
+  await refreshShiftList();
 }
 
 /* ---------- shift rules & holidays (system manager) ---------- */
@@ -1895,10 +2221,11 @@ async function pShiftSettings(box) {
     { name: "startHour", label: "ساعت شروع شیفت", type: "number", required: true, min: 0, max: 23, value: s.startHour },
     { name: "workdayEndHour", label: "پایان شیفت وقتی روز بعد کاری است (تحویل به سرپرست)", type: "number", required: true, min: 0, max: 23, value: s.workdayEndHour },
     { name: "holidayEndHour", label: "پایان شیفت وقتی روز بعد تعطیل است (تحویل به متصدی بعدی)", type: "number", required: true, min: 0, max: 23, value: s.holidayEndHour },
+    { name: "graceMinutes", label: "مهلت ارفاقی تأخیر (دقیقه)", type: "number", required: true, min: 0, max: 120, value: s.graceMinutes ?? 15 },
     ...days.map(([v, l]) => ({ name: "off" + v, label: "تعطیل هفتگی: " + l, type: "checkbox", value: s.weeklyOffDays.includes(Number(v)) })),
   ], "ذخیره قانون", async (d, f) => {
     const weeklyOffDays = days.filter(([v]) => f.elements["off" + v].checked).map(([v]) => Number(v));
-    await api("PUT", "/shifts/settings", { startHour: d.startHour, workdayEndHour: d.workdayEndHour, holidayEndHour: d.holidayEndHour, weeklyOffDays });
+    await api("PUT", "/shifts/settings", { startHour: d.startHour, workdayEndHour: d.workdayEndHour, holidayEndHour: d.holidayEndHour, graceMinutes: d.graceMinutes, weeklyOffDays });
     toast("ذخیره شد");
   })));
   const ta = h("textarea", { rows: 6, placeholder: "هر خط یک تعطیلی (تاریخ شمسی یا میلادی):\n1405/01/01 نوروز\n1405/01/02 نوروز\n2026-03-23 تعطیلی دلخواه" });
@@ -1931,18 +2258,56 @@ async function pWork(box) {
     area.innerHTML = "";
     const end = new Date(new Date(toIn.value).getTime() + 86400000).toISOString().slice(0, 10); // inclusive end day
     const r = await api("GET", `/reports/staff-monthly?from=${fromIn.value}&to=${end}${sel.value ? "&dormitoryId=" + sel.value : ""}`);
-    area.append(h("p", { class: "muted" }, "ساعت‌ها: کارکرد = مجموع حضورهای ثبت‌شده (با خروج)؛ برنامه‌ریزی‌شده = مجموع شیفت‌ها؛ فوق‌العاده = حضور در شیفت فوق‌العاده/جایگزین؛ بدون شیفت = حضور بدون شیفت تعریف‌شده. اضافه‌کاری: ساعت‌های ماندن از ۰۸:۰۰ تا ۱۴:۰۰ در شیفت‌هایی که صبح روز بعدشان تعطیل است؛ «برنامه‌ای» از برنامه‌ی شیفت و «انجام‌شده» از ساعت خروج واقعی محاسبه می‌شود."));
+    area.append(h("p", { class: "muted" }, "کارکرد واقعی از ورود تا خروج ثبت‌شده محاسبه می‌شود. اضافه‌کاری انجام‌شده پس از خروج برای تأیید سرپرست ارسال می‌شود؛ فقط اضافه‌کاری تأییدشده در ساعات قابل احتساب وارد می‌شود و دوباره‌شماری ندارد. مرخصی تأییدشده از کسری کار جداست و در تراز موظفی به‌عنوان زمان مجاز منظور می‌شود. غیبت کامل، تأخیر پس از مهلت ارفاقی و خروج زودهنگام به‌صورت جداگانه نمایش داده می‌شوند."));
     area.append(table([
       { h: "نام", f: (x) => fullName(x) }, { h: "نقش", f: (x) => t("role", x.role) + (x.workerPost ? " — " + t("post", x.workerPost) : "") },
-      { h: "کارکرد", f: (x) => hrs(x.workedMinutes) }, { h: "برنامه‌ریزی‌شده", f: (x) => hrs(x.scheduledMinutes) },
-      { h: "اضافه‌کاری (برنامه‌ای)", f: (x) => hrs(x.overtimeScheduledMinutes) }, { h: "اضافه‌کاری (انجام‌شده)", f: (x) => x.overtimeWorkedMinutes ? tag(hrs(x.overtimeWorkedMinutes), "warn") : "—" },
-      { h: "شیفت فوق‌العاده", f: (x) => hrs(x.extraShiftMinutes) }, { h: "بدون شیفت", f: (x) => hrs(x.unscheduledMinutes) },
-      { h: "مرخصی", f: (x) => hrs(x.leaveMinutes) }, { h: "تعداد حضور", f: (x) => num(x.presenceCount) },
+      { h: "کارکرد", f: (x) => hrs(x.workedMinutes) }, { h: "برنامه‌ریزی‌شده", f: (x) => hrs(x.scheduledMinutes) }, { h: "موظف برنامه‌ای", f: (x) => hrs(x.standardScheduledMinutes) },
+      { h: "اضافه‌کاری برنامه‌ای", f: (x) => hrs(x.overtimeScheduledMinutes) }, { h: "اضافه‌کاری انجام‌شده", f: (x) => hrs(x.overtimeWorkedMinutes) },
+      { h: "اضافه‌کاری تأییدشده", f: (x) => tag(hrs(x.overtimeApprovedMinutes), "ok") },
+      { h: "تأخیر", f: (x) => hrs(x.lateMinutes) }, { h: "خروج زودهنگام", f: (x) => hrs(x.earlyDepartureMinutes) },
+      { h: "غیبت", f: (x) => x.absenceMinutes ? tag(hrs(x.absenceMinutes), "bad") : "—" },
+      { h: "مرخصی تأییدشده", f: (x) => hrs(x.leaveMinutes) }, { h: "موظفی ماه", f: (x) => x.requiredMinutes ? hrs(x.requiredMinutes) : "تعریف نشده" },
+      { h: "ساعات قابل احتساب", f: (x) => hrs(x.settlementEligibleMinutes) },
+      { h: "تراز ماه", f: (x) => x.requiredMinutes ? tag((x.balanceMinutes >= 0 ? "+" : "−") + hrs(Math.abs(x.balanceMinutes)), x.balanceMinutes >= 0 ? "ok" : "warn") : "—" },
+      { h: "کسری اولیه", f: (x) => hrs(x.deductionMinutes) }, { h: "تعداد حضور", f: (x) => num(x.presenceCount) },
+      { h: "موظفی", f: (x) => act("تنظیم موظفی", () => modal("موظفی ماهانه: " + fullName(x), [
+        { name: "monthStart", label: "یک روز از ماه موردنظر را انتخاب کنید", type: "date", required: true, value: fromIn.value },
+        { name: "hours", label: "ساعات موظفی", type: "number", required: true, min: 0, value: x.requiredMinutes ? x.requiredMinutes / 60 : "" },
+        { name: "note", label: "توضیح", type: "textarea" },
+      ], "ذخیره", async (d) => { await api("POST", "/shifts/monthly-target", { userId: x.id, month: d.monthStart.slice(0, 7) + "-01", requiredMinutes: Math.round(Number(d.hours) * 60), note: d.note }); toast("موظفی ثبت شد"); load(); }), "ghost") },
     ], r.staff, "داده‌ای برای این بازه وجود ندارد."));
   };
+  const overtimeBox = h("div"), incidentBox = h("div");
+  const loadOperations = async () => {
+    overtimeBox.innerHTML = ""; incidentBox.innerHTML = "";
+    const dormFilter = sel.value ? "&dormitoryId=" + encodeURIComponent(sel.value) : "";
+    const [ot, inc] = await Promise.all([api("GET", "/shifts/overtime?limit=100&pendingOnly=true" + dormFilter), api("GET", "/shifts/incidents?limit=100&pendingOnly=true" + dormFilter)]);
+    overtimeBox.append(table([
+      { h: "کارمند", f: (x) => fullName(x.user) }, { h: "مدت", f: (x) => hrs(x.minutes) + " ساعت" }, { h: "درخواست", f: (x) => fmt(x.requestedAt) },
+      { h: "عملیات", f: (x) => [act("تأیید", async () => { await api("POST", `/shifts/overtime/${x.id}/decision`, { approve: true }); loadOperations(); }, "ok"), act("رد", async () => modal("رد اضافه‌کاری", [{ name: "note", label: "دلیل رد", type: "textarea", required: true }], "ثبت رد", async (d) => { await api("POST", `/shifts/overtime/${x.id}/decision`, { approve: false, note: d.note }); loadOperations(); }), "bad")] },
+    ], ot.items, "درخواست اضافه‌کاری در انتظار تأیید وجود ندارد."));
+    incidentBox.append(table([
+      { h: "کارمند", f: (x) => fullName(x.user) || "—" }, { h: "نوع", f: (x) => ({ LATE_ARRIVAL: "تأخیر ورود", EARLY_DEPARTURE: "خروج زودهنگام", ABSENCE: "غیبت", LEFT_WITHOUT_HANDOVER: "خروج بدون تحویل", LATE_HANDOVER: "تأخیر تحویل", UNPLANNED_PRESENCE: "حضور بدون برنامه" }[x.type] || x.type) },
+      { h: "مدت", f: (x) => x.minutes ? hrs(x.minutes) + " ساعت" : "—" }, { h: "زمان", f: (x) => fmt(x.occurredAt) },
+      { h: "رسیدگی", f: (x) => act("ثبت رسیدگی", () => modal("رسیدگی به مورد", [{ name: "note", label: "توضیح اقدام انجام‌شده", type: "textarea", required: true },
+        { name: "waiveDeduction", label: "این مورد از کسری کار کسر نشود", type: "checkbox" }], "ثبت", async (d) => { await api("POST", `/shifts/incidents/${x.id}/resolve`, d); loadOperations(); }), "ok") },
+    ], inc.items, "مورد بازی برای رسیدگی وجود ندارد."));
+  };
   box.append(card("کارکرد ماهانه‌ی همکاران", h("div", { class: "row" },
-    supervisor ? null : [h("label", {}, "خوابگاه: "), sel], h("label", {}, "از: "), fromIn, h("label", {}, "تا: "), toIn, act("نمایش", load)), area));
-  await load();
+    supervisor ? null : [h("label", {}, "خوابگاه: "), sel], h("label", {}, "از: "), fromIn, h("label", {}, "تا: "), toIn, act("نمایش", async () => { await load(); await loadOperations(); })), area));
+  const targetRoles = ["ATTENDANT", "SERVICE_STAFF", "DORM_SUPERVISOR"];
+  const targetLists = await Promise.all(targetRoles.map(role => api("GET", `/users?limit=100&role=${role}`)));
+  const targetUsers = targetLists.flatMap(x => x.items || []);
+  box.append(card("تعریف موظفی ماهانه کارمند",
+    formEl([
+      { name: "userId", label: "کارمند", type: "select", required: true, placeholder: "انتخاب کارمند", options: targetUsers.map(u => ({ value: u.id, label: fullName(u) + (u.dormitoryId ? " — " + (dorms.find(d => d.id === u.dormitoryId)?.name || "") : "") })) },
+      { name: "monthStart", label: "یک روز از ماه موردنظر را انتخاب کنید", type: "date", required: true, value: fromIn.value },
+      { name: "hours", label: "ساعات موظفی", type: "number", required: true, min: 0, max: 1666 },
+      { name: "note", label: "توضیح (اختیاری)", type: "textarea" },
+    ], "ذخیره موظفی", async d => { await api("POST", "/shifts/monthly-target", { userId: d.userId, month: d.monthStart.slice(0, 7) + "-01", requiredMinutes: Math.round(Number(d.hours) * 60), note: d.note }); toast("موظفی ماهانه ثبت شد"); await load(); })));
+  box.append(card("تأیید اضافه‌کاری", overtimeBox));
+  box.append(card("موارد نیازمند رسیدگی", incidentBox));
+  await load(); await loadOperations();
 }
 
 /* ---------- health inspection (رابط بهداشت) ---------- */
@@ -2552,18 +2917,19 @@ async function pModelRoom(box) {
 const DASH = ["dash", "داشبورد", pDash];
 const MENUS = {
   SUPER_ADMIN: [DASH, ["unis", "دانشگاه‌ها و مدیران ارشد", pUnis], ["sys", "وضعیت سیستم", pSystem], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections]],
-  SENIOR_ADMIN: [DASH, ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates]],
+  SENIOR_ADMIN: [DASH, ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["studentdir", "بارگذاری اطلاعات دانشجویان", pStudentDirectory], ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates]],
   SYSTEM_MANAGER: [DASH,
-    { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["work", "کارکرد ماهانه", pWork], ["shiftact", "فعالیت در شیفت", pShiftActivity], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
-    { group: "دانشجویان", items: [["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
-    { group: "مدیریت شیفت", items: [["shifts", "شیفت‌ها", pShifts], ["shiftcfg", "تنظیمات شیفت و تعطیلات", pShiftSettings]] },
+    { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
+    { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
+    { group: "مدیریت شیفت و کارکرد", items: [["shifts", "برنامه‌ریزی و مدیریت شیفت‌ها", pShifts], ["shiftact", "حضور و فعالیت در شیفت", pShiftActivity], ["work", "اضافه‌کاری و کارکرد ماهانه", pWork], ["shiftcfg", "تنظیمات قوانین شیفت و تعطیلات", pShiftSettings]] },
     { group: "خوابگاه‌ها", items: [["dorms", "خوابگاه‌ها", pDorms], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["esc", "گزارش‌های ارجاعی", pEscalated], ["pv", "برنامه حضور روانشناس", pVisits]] },
     { group: "بهداشت خوابگاه", items: [["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
     { group: "اتاق نمونه", items: [["mrc", "معیارهای اتاق نمونه", pModelCriteria], ["mrs", "اتاق‌های نمونه", pModelSelections]] },
     { group: "پیام‌رسانی", items: [["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory]] }],
   DORM_SUPERVISOR: [DASH,
     { group: "تعاریف پایه", items: [["struct", "ساختمان و اتاق‌ها", pStructure], ["students", "دانشجویان", pStudents]] },
-    { group: "مدیریت کارکنان", items: [["staff", "کارکنان", pUsers], ["work", "کارکرد ماهانه", pWork], ["shiftact", "فعالیت در شیفت", pShiftActivity], ["leaves", "مرخصی‌ها", pLeaves], ["shifts", "شیفت‌های متصدیان", pShifts], ["clr", "چک‌لیست‌های خدمات", pChecklistReview]] },
+    { group: "مدیریت کارکنان", items: [["staff", "کارکنان", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["clr", "چک‌لیست‌های خدمات", pChecklistReview]] },
+    { group: "مدیریت شیفت و کارکرد", items: [["shifts", "برنامه‌ریزی و مدیریت شیفت‌ها", pShifts], ["shiftact", "حضور و تحویل شیفت", pShiftActivity], ["work", "اضافه‌کاری و کارکرد ماهانه", pWork]] },
     ["reports", "گزارش‌های خوابگاه", pReports],
     ["maint", "درخواست تعمیرات و تجهیزات", pMaintenance],
     ["attview", "مشاهده حضور و غیاب", pAttendView],
@@ -2588,7 +2954,7 @@ let current = "dash";
 /* ---------- header menu: change password / help / about / contact ---------- */
 // Fill these in with the real organisation details; empty values are simply not shown.
 const APP_INFO = {
-  version: "1.0",
+  version: "1.1",
   about: "«ماد» سامانه‌ی یکپارچه‌ی مدیریت اسکان دانشجویی است: تخصیص تخت، حضور و غیاب، شیفت و مرخصی کارکنان، گزارش‌های خوابگاه، تعمیرات و تجهیزات، بهداشت، مشاوره و پیام‌رسانی را در یک‌جا و با دسترسی متناسب با نقش هر کاربر انجام می‌دهد و در خوابگاه‌ها حتی بدون اینترنت هم قابل استفاده است.",
   org: "", phone: "", email: "", address: "", hours: "",
 };
@@ -2616,6 +2982,62 @@ function showInfo(title, ...nodes) {
 }
 const showHelp = () => showInfo("راهنمای استفاده — " + t("role", me.role), ...[...(HELP[me.role] || []), ...HELP_COMMON].flatMap(([k, v]) => [h("h3", {}, k), h("p", {}, v)]));
 const showAbout = () => showInfo("درباره‌ی ما", h("p", {}, APP_INFO.about), APP_INFO.org ? h("p", {}, "تهیه‌شده توسط: " + APP_INFO.org) : null, h("p", { class: "muted" }, "نسخه‌ی " + faDigits(APP_INFO.version)));
+function showChangelog() {
+  const sections = [
+    {
+      title: "نسخه ۱.۴ — حضور و غیاب با QR",
+      items: [
+        "برای هر خوابگاه یک کد QR ثابت تعریف می‌شود و همان کد برای اعلام حضور و اعلام خروج کارکنان استفاده می‌شود.",
+        "پس از انتخاب اعلام حضور یا خروج، کاربر QR خوابگاه را اسکن می‌کند و موقعیت مکانی نیز کنترل می‌شود.",
+        "امکان مشاهده و مدیریت کد QR خوابگاه و بی‌اعتبار کردن کد قبلی با ساخت کد جدید فراهم شده است."
+      ]
+    },
+    {
+      title: "به‌روزرسانی‌های مدیریت شیفت و کارکرد",
+      items: [
+        "امکان برنامه‌ریزی و بازطراحی شیفت‌های آینده و مشاهده پیش‌نمایش برنامه پیش از ثبت.",
+        "امکان ویرایش شیفت‌های آینده و حذف یک‌جای برنامه در بازه‌ای که هنوز شروع نشده است.",
+        "امکان تغییر ساعت تحویل شیفت؛ بنابراین طول شیفت در روزهای خاص می‌تواند متناسب با زمان تحویل تنظیم شود.",
+        "محاسبه تراز ماهانه با درنظرگرفتن اضافه‌کاری و کسری کار، همراه با ثبت و تأیید اضافه‌کاری توسط سرپرست.",
+        "درنظرگرفتن مهلت ارفاقی ۱۵ دقیقه‌ای در کنترل تحویل شیفت و ثبت تأخیر یا تحویل دیرهنگام.",
+        "افزودن فیلتر خوابگاه در مدیریت شیفت‌های مدیر سیستم و مخفی بودن شیفت‌های لغوشده به‌صورت پیش‌فرض.",
+        "بهبود ویرایش ساعت شیفت و رفع خطای نمایش زمان نامعتبر."
+      ]
+    },
+    {
+      title: "به‌روزرسانی‌های ساختمان، اتاق و دانشجویان",
+      items: [
+        "امکان ویرایش ساختمان‌ها و اتاق‌ها و مدیریت گزینه‌های ویرایش و حذف در بخش مربوطه.",
+        "امکان حذف ساختمان در صورت نداشتن تخت.",
+        "نمایش اتاق‌های دارای تخت خالی پس از انتخاب ظرفیت خالی در داشبورد.",
+        "افزودن جستجو و آمار دانشجویان ساکن بر اساس مشخصات دانشجو و امکان فیلتر بر اساس خوابگاه.",
+        "افزودن خروجی فهرست دانشجویان ساکن در قالب Excel و CSV برای نقش‌های مجاز."
+      ]
+    },
+    {
+      title: "نسخه فعلی — دفترچه اطلاعات دانشجویان با فایل اکسل",
+      items: [
+        "مدیر ارشد می‌تواند فایل اکسل یا CSV مرجع اطلاعات دانشجویان را برای دانشگاه بارگذاری کند؛ فایل جدید جایگزین کامل فایل قبلی می‌شود.",
+        "اطلاعات فایل مرجع مستقیماً به فهرست دانشجویان سامانه وارد نمی‌شود؛ فایل فقط برای جستجو و تکمیل فرم استفاده می‌شود.",
+        "با وارد کردن کد ملی، اطلاعات موجود مانند نام، نام خانوادگی، شماره دانشجویی، موبایل، تلفن ثابت، رشته، مقطع و موبایل اولیا در فرم سرپرست قرار می‌گیرد.",
+        "سرپرست می‌تواند اطلاعات را بررسی و اصلاح کند؛ فقط پس از ثبت نهایی، دانشجو در فهرست دانشجویان خوابگاه ذخیره می‌شود.",
+        "خالی بودن ستون‌های اختیاری در اکسل، اطلاعاتی را که سرپرست در فرم وارد کرده پاک نمی‌کند.",
+        "فایل مرجع هر دانشگاه مستقل است و در صورت نامعتبر بودن فایل جدید، فایل فعال قبلی حفظ می‌شود.",
+        "فهرست مقاطع تحصیلی فرم به پنج گزینه تغییر کرده است: کارشناسی پیوسته، کارشناسی ناپیوسته، کارشناسی ارشد ناپیوسته، دکتری عمومی و دکتری تخصصی (Ph.D).",
+        "شناسایی عنوان‌های مختلف ستون تلفن ثابت و موبایل اولیا در فایل اکسل بهبود یافته است."
+      ]
+    }
+  ];
+  const nodes = [];
+  for (const section of sections) {
+    nodes.push(h("h3", {}, section.title));
+    const list = h("ul", { style: "margin:4px 0 12px;padding-right:22px" });
+    for (const text of section.items) list.append(h("li", { style: "margin:0 0 7px;line-height:1.8" }, text));
+    nodes.push(list);
+  }
+  nodes.push(h("p", { class: "muted", style: "margin-top:12px" }, "این فهرست تغییرات ثبت‌شده تا پیش از انتشار بعدی سامانه ماد را نشان می‌دهد. موارد جدید در به‌روزرسانی‌های بعدی به همین بخش اضافه خواهند شد."));
+  showInfo("سوابق تغییرات نسخه‌های ماد", ...nodes);
+}
 function showContact() {
   const rows = [["تلفن", APP_INFO.phone], ["ایمیل", APP_INFO.email], ["نشانی", APP_INFO.address], ["ساعات پاسخگویی", APP_INFO.hours]].filter(([, v]) => v);
   showInfo("ارتباط با ما", rows.length ? table([{ h: "", f: (r) => r[0] }, { h: "", f: (r) => r[1] }], rows, "") : h("p", { class: "muted" }, "اطلاعات تماس هنوز در برنامه ثبت نشده است. لطفاً با مدیر مربوطه یا مدیر سیستم تماس بگیرید."));
@@ -2623,7 +3045,7 @@ function showContact() {
 function menuButton() {
   const panel = h("div", { class: "hm-panel", style: "display:none" });
   const item = (label, fn, cls = "") => h("button", { type: "button", class: cls, onclick: () => { panel.style.display = "none"; fn(); } }, label);
-  panel.append(...(me.role === "STUDENT" ? [] : [item("تغییر رمز عبور", changePassword)]), item("راهنمای استفاده", showHelp), item("درباره‌ی ما", showAbout), item("ارتباط با ما", showContact), h("hr"), item("خروج از حساب", logout, "danger"));
+  panel.append(...(me.role === "STUDENT" ? [] : [item("تغییر رمز عبور", changePassword)]), item("راهنمای استفاده", showHelp), item("سوابق تغییرات نسخه‌ها", showChangelog), item("درباره‌ی ما", showAbout), item("ارتباط با ما", showContact), h("hr"), item("خروج از حساب", logout, "danger"));
   const btn = h("button", { type: "button", class: "hm-btn", title: "منو", onclick: (e) => { e.stopPropagation(); const open = panel.style.display === "none"; document.querySelectorAll(".hm-panel").forEach((p) => (p.style.display = "none")); panel.style.display = open ? "block" : "none"; } }, svgIcon('<path d="M4 7h16M4 12h16M4 17h16"/>'));
   return h("div", { class: "hm" }, btn, panel);
 }
@@ -2674,7 +3096,7 @@ async function render() {
       h("nav", {}, entries.flatMap((e) => {
         const btn = ([id, title], sub, hidden) => h("button", { class: (id === current ? "on" : "") + (sub ? " sub" : "") + (hidden ? " hide" : ""), onclick: () => { current = id; render(); } }, title);
         if (!e.group) return [btn(e, false)];
-        const open = e.items.some((m) => m[0] === current); // the group of the current page starts expanded
+        const open = e.items.some((m) => m[0] === current) || (current === "dash" && ["SYSTEM_MANAGER", "DORM_SUPERVISOR"].includes(me.role) && e.group === "مدیریت شیفت و کارکرد"); // show shift tools by default for shift managers
         const subs = e.items.map((m) => btn(m, true, !open));
         const arrow = h("span", { class: "ar" }, open ? "▾" : "◂");
         const head = h("button", { type: "button", class: "ng" + (open ? " cur" : ""), "aria-expanded": String(open), onclick: (ev) => {

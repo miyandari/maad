@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -8,7 +9,7 @@ import { DORMITORY_BOUND, requireDormitory, requireUniversity } from '../common/
 import { PrismaService } from '../prisma/prisma.service';
 import {
   BulkRoomsDto, CreateBuildingDto, CreateDormitoryDto, CreateRoomDto, ListDormitoriesDto,
-  UpdateDormitoryDto, UpdateRoomDto,
+  UpdateBuildingDto, UpdateDormitoryDto, UpdateRoomDto,
 } from './dto/dormitory.dto';
 
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -18,6 +19,38 @@ const bedLabels = (from: number, to: number) =>
 @Injectable()
 export class DormitoriesService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
+
+  /** Stable signed QR payload; the secret never leaves the server and the printed QR can be re-issued. */
+  private qrPayload(dormitoryId: string, version: number): string {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret.length < 32) throw new BadRequestException('کلید امنیتی سامانه برای تولید QR معتبر نیست');
+    const signature = createHmac('sha256', secret).update(`${dormitoryId}:${version}`).digest('base64url');
+    return `MAD1|${dormitoryId}|${version}|${signature}`;
+  }
+
+  async attendanceQr(actor: AuthUser, id: string) {
+    const d = await this.dormitoryScoped(actor, id);
+    return { dormitoryId: d.id, dormitoryName: d.name, enabled: d.attendanceQrEnabled, version: d.attendanceQrVersion,
+      qrPayload: d.attendanceQrVersion > 0 && d.attendanceQrEnabled ? this.qrPayload(d.id, d.attendanceQrVersion) : null,
+      configured: d.latitude != null && d.longitude != null && d.geofenceRadiusM > 0 };
+  }
+
+  async rotateAttendanceQr(actor: AuthUser, id: string) {
+    const d = await this.dormitoryScoped(actor, id);
+    if (d.latitude == null || d.longitude == null || d.geofenceRadiusM <= 0) throw new BadRequestException('ابتدا مختصات خوابگاه و شعاع مجاز GPS را ثبت کنید.');
+    const updated = await this.prisma.dormitory.update({ where: { id }, data: { attendanceQrVersion: { increment: 1 }, attendanceQrEnabled: true } });
+    await this.audit.log({ actor, action: 'dormitory.attendance_qr.rotate', entity: 'Dormitory', entityId: id, universityId: d.universityId, meta: { version: updated.attendanceQrVersion } });
+    return this.attendanceQr(actor, id);
+  }
+
+  async setAttendanceQrEnabled(actor: AuthUser, id: string, enabled: boolean) {
+    const d = await this.dormitoryScoped(actor, id);
+    if (enabled && (d.attendanceQrVersion < 1 || d.latitude == null || d.longitude == null || d.geofenceRadiusM <= 0)) throw new BadRequestException('برای فعال‌سازی، ابتدا QR را بسازید و مختصات و شعاع GPS خوابگاه را ثبت کنید.');
+    const updated = await this.prisma.dormitory.update({ where: { id }, data: { attendanceQrEnabled: enabled } });
+    await this.audit.log({ actor, action: enabled ? 'dormitory.attendance_qr.enable' : 'dormitory.attendance_qr.disable', entity: 'Dormitory', entityId: id, universityId: d.universityId, meta: { version: updated.attendanceQrVersion } });
+    return { dormitoryId: id, enabled: updated.attendanceQrEnabled, version: updated.attendanceQrVersion };
+  }
+
 
   // ================= dormitories =================
 
@@ -98,6 +131,34 @@ export class DormitoriesService {
     }
   }
 
+  async updateBuilding(actor: AuthUser, buildingId: string, dto: UpdateBuildingDto) {
+    const { building, dormitory } = await this.buildingScoped(actor, buildingId);
+    try {
+      const updated = await this.prisma.building.update({ where: { id: buildingId }, data: { name: dto.name.trim() } });
+      await this.audit.log({ actor, action: 'building.update', entity: 'Building', entityId: buildingId, universityId: dormitory.universityId, meta: { oldName: building.name, ...dto } });
+      return updated;
+    } catch (e) {
+      if (isUnique(e)) throw new ConflictException('A building with this name already exists in this dormitory');
+      throw e;
+    }
+  }
+
+  async deleteBuilding(actor: AuthUser, buildingId: string) {
+    const { building, dormitory } = await this.buildingScoped(actor, buildingId);
+    const roomCount = await this.prisma.room.count({ where: { buildingId } });
+    // Only completely empty buildings may be deleted. This avoids cascading
+    // deletion of rooms and any room-linked operational/history records.
+    if (roomCount > 0) {
+      throw new ConflictException('Only buildings with no rooms can be deleted. Remove or move their dependent records first.');
+    }
+    await this.prisma.building.delete({ where: { id: buildingId } });
+    await this.audit.log({
+      actor, action: 'building.delete', entity: 'Building', entityId: buildingId,
+      universityId: dormitory.universityId, meta: { dormitoryId: building.dormitoryId, name: building.name },
+    });
+    return { success: true, id: buildingId };
+  }
+
   async listBuildings(actor: AuthUser, dormitoryId: string) {
     await this.dormitoryScoped(actor, dormitoryId);
     return this.prisma.building.findMany({
@@ -171,7 +232,9 @@ export class DormitoriesService {
     if (dto.capacity !== undefined && room.type !== RoomType.RESIDENTIAL) {
       throw new BadRequestException('Only RESIDENTIAL rooms have beds/capacity');
     }
-    const updated = await this.prisma.$transaction(async (tx) => {
+    let updated: Prisma.RoomGetPayload<{ include: { beds: true } }>;
+    try {
+      updated = await this.prisma.$transaction(async (tx) => {
       if (dto.capacity !== undefined) {
         const current = await tx.bed.count({ where: { roomId } });
         if (dto.capacity > current) {
@@ -184,9 +247,13 @@ export class DormitoriesService {
         }
       }
       return tx.room.update({
-        where: { id: roomId }, data: { floor: dto.floor, capacity: dto.capacity }, include: { beds: { orderBy: { label: 'asc' } } },
+        where: { id: roomId }, data: { number: dto.number, floor: dto.floor, capacity: dto.capacity }, include: { beds: { orderBy: { label: 'asc' } } },
       });
-    });
+      });
+    } catch (e) {
+      if (isUnique(e)) throw new ConflictException('Room number already exists in this building');
+      throw e;
+    }
     await this.audit.log({ actor, action: 'room.update', entity: 'Room', entityId: roomId, universityId: dormitory.universityId, meta: { ...dto } });
     return updated;
   }

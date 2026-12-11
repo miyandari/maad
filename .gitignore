@@ -1,3 +1,19 @@
 node_modules
 dist
 .env
+# .gitignore — اضافه شود
+.env.local
+.env.production
+.env.production.local
+uploads/
+*.log
+.DS_Store
+
+# Private runtime data: student reference files, generated indexes and local uploads
+/storage/student-directory/*
+!/storage/student-directory/.gitkeep
+/uploads/
+
+# Local backup copies
+*.bak
+

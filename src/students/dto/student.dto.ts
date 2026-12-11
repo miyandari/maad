@@ -18,8 +18,8 @@ export class CreateStudentDto {
   /** کارشناسی / ارشد / دکترای عمومی / PhD */
   @IsOptional() @IsEnum(DegreeLevel) degree?: DegreeLevel;
   @IsOptional() @IsString() major?: string;
-  /** Student's own mobile — required. */
-  @Matches(MOBILE_RE, { message: 'phone must be an Iranian mobile number' }) phone: string;
+  /** Student's own mobile is optional; if supplied, it must be a valid Iranian mobile. */
+  @IsOptional() @Matches(MOBILE_RE, { message: 'phone must be an Iranian mobile number' }) phone?: string;
   @IsOptional() @IsString() @MaxLength(20) landline?: string;
   /** Guardian mobile and who it belongs to (father / mother). */
   @IsOptional() @Matches(MOBILE_RE, { message: 'guardianPhone must be an Iranian mobile number' }) guardianPhone?: string;

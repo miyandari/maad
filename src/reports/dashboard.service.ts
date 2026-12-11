@@ -32,6 +32,20 @@ export class DashboardService {
     }
   }
 
+  private async freeBedRooms(dormitoryIds: string[]) {
+    if (!dormitoryIds.length) return [];
+    const rooms = await this.prisma.room.findMany({
+      where: { type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: dormitoryIds } } },
+      orderBy: [{ building: { dormitory: { name: 'asc' } } }, { building: { name: 'asc' } }, { number: 'asc' }],
+      select: { id: true, number: true, capacity: true, building: { select: { name: true, dormitoryId: true, dormitory: { select: { name: true } } } },
+        beds: { select: { id: true, label: true, assignments: { where: { endedAt: null }, select: { id: true } } } } },
+    });
+    return rooms.map((r) => {
+      const free = r.beds.filter((b) => b.assignments.length === 0);
+      return { dormitoryId: r.building.dormitoryId, dormitoryName: r.building.dormitory.name, buildingName: r.building.name, roomId: r.id, roomNumber: r.number, freeBedCount: free.length, freeBedLabels: free.map((b) => b.label) };
+    }).filter((r) => r.freeBedCount > 0);
+  }
+
   private async platform() {
     const [universities, dormitories, users, students] = await Promise.all([
       this.prisma.university.count(), this.prisma.dormitory.count(), this.prisma.user.count({ where: { isActive: true } }), this.prisma.student.count(),
@@ -54,9 +68,12 @@ export class DashboardService {
       this.prisma.maintenanceRequest.groupBy({ by: ['status'], where: { universityId, status: { in: OPEN_MAINTENANCE } }, _count: { _all: true } }),
     ]);
     const definedBeds = beds._sum.capacity ?? 0;
-    const healthIssuesOpen = await this.prisma.healthResult.count({ where: { universityId, followStatus: { in: OPEN_HEALTH } } });
+    const [healthIssuesOpen, freeBedRooms] = await Promise.all([
+      this.prisma.healthResult.count({ where: { universityId, followStatus: { in: OPEN_HEALTH } } }),
+      this.freeBedRooms(ids),
+    ]);
     return {
-      healthIssuesOpen,
+      healthIssuesOpen, freeBedRooms,
       dormitories: ids.length, residents, definedBeds, occupiedBeds: occupied, freeBeds: definedBeds - occupied,
       pendingLeaves, openMaintenance: Object.fromEntries(maintenance.map((m) => [m.status, m._count._all])),
     };
@@ -78,9 +95,12 @@ export class DashboardService {
       this.prisma.checklistReport.count({ where: { dormitoryId, status: ChecklistReportStatus.SUBMITTED } }),
     ]);
     const defined = beds._sum.capacity ?? 0;
-    const healthIssuesOpen = await this.prisma.healthResult.count({ where: { dormitoryId, followStatus: { in: OPEN_HEALTH } } });
+    const [healthIssuesOpen, freeBedRooms] = await Promise.all([
+      this.prisma.healthResult.count({ where: { dormitoryId, followStatus: { in: OPEN_HEALTH } } }),
+      this.freeBedRooms([dormitoryId]),
+    ]);
     return {
-      healthIssuesOpen,
+      healthIssuesOpen, freeBedRooms,
       residents, definedBeds: defined, occupiedBeds: occupied, freeBeds: defined - occupied,
       attendance: { recordedToday: recorded, residents }, leavesToDecide: leaves,
       openMaintenance: Object.fromEntries(maintenance.map((m) => [m.status, m._count._all])),

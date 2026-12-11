@@ -1,0 +1,2 @@
+ALTER TABLE "Dormitory" ADD COLUMN "attendanceQrVersion" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Dormitory" ADD COLUMN "attendanceQrEnabled" BOOLEAN NOT NULL DEFAULT TRUE;

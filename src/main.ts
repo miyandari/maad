@@ -40,6 +40,10 @@ async function bootstrap() {
 
   // web UI (public/index.html) is served from the same origin as the API: http://localhost:3000/
   // the page and the service worker are never cached by the browser, so tablets pick up updates on the next open
+  // Browser-side QR camera scanner and QR image renderer (installed with npm dependencies).
+  app.useStaticAssets(join(process.cwd(), 'node_modules/html5-qrcode'), { prefix: '/vendor/html5-qrcode' });
+  app.useStaticAssets(join(process.cwd(), 'node_modules/qrcodejs'), { prefix: '/vendor/qrcodejs' });
+
   app.useStaticAssets(join(process.cwd(), 'public'), {
     setHeaders: (res, path) => {
       if (/(index\.html|sw\.js|manifest\.webmanifest)$/.test(path)) res.setHeader('Cache-Control', 'no-cache');

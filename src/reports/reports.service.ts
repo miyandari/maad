@@ -192,48 +192,66 @@ export class ReportsService {
     if (!(to > from)) throw new BadRequestException('"to" must be after "from"');
     if (to.getTime() - from.getTime() > 62 * 86_400_000) throw new BadRequestException('Range is limited to 62 days');
     const ids = await this.dormIds(actor, q.dormitoryId);
-
-    const [presences, shifts, leaves] = await Promise.all([
+    const now = new Date();
+    const [presences, shifts, leaves, approvals, incidents, targets] = await Promise.all([
       this.prisma.staffPresence.findMany({
-        where: { dormitoryId: { in: ids }, checkInAt: { gte: from, lt: to }, checkOutAt: { not: null } },
-        select: { userId: true, checkInAt: true, checkOutAt: true, unscheduled: true, shift: { select: { type: true, endsAt: true, overtimeMinutes: true } } },
+        where: { dormitoryId: { in: ids }, checkInAt: { lt: to }, OR: [{ checkOutAt: null }, { checkOutAt: { gt: from } }] },
+        select: { id: true, userId: true, checkInAt: true, checkOutAt: true, unscheduled: true, shift: { select: { type: true, endsAt: true, overtimeMinutes: true } } },
       }),
       this.prisma.shift.findMany({
-        where: { dormitoryId: { in: ids }, cancelledAt: null, startsAt: { gte: from, lt: to } },
-        select: { userId: true, startsAt: true, endsAt: true, overtimeMinutes: true },
+        where: { dormitoryId: { in: ids }, cancelledAt: null, startsAt: { lt: to }, endsAt: { gt: from } },
+        select: { id: true, userId: true, startsAt: true, endsAt: true, overtimeMinutes: true, presences: { select: { id: true } } },
       }),
       this.prisma.leaveRequest.findMany({
         where: { dormitoryId: { in: ids }, status: LeaveStatus.APPROVED, startsAt: { lt: to }, endsAt: { gt: from } },
         select: { requesterId: true, startsAt: true, endsAt: true },
       }),
+      this.prisma.overtimeApproval.findMany({ where: { dormitoryId: { in: ids }, status: 'APPROVED', requestedAt: { gte: from, lt: to } }, select: { userId: true, minutes: true } }),
+      this.prisma.shiftIncident.findMany({ where: { dormitoryId: { in: ids }, occurredAt: { gte: from, lt: to }, type: { in: ['LATE_ARRIVAL', 'EARLY_DEPARTURE', 'ABSENCE'] } }, select: { userId: true, shiftId: true, type: true, minutes: true, deductibleMinutes: true, deductionWaived: true } }),
+      this.prisma.monthlyWorkTarget.findMany({ where: { universityId: requireUniversity(actor), month: { gte: new Date(`${q.from.slice(0, 7)}-01T00:00:00.000Z`), lt: to } }, select: { userId: true, month: true, requiredMinutes: true } }),
     ]);
-    type Row = { overtimeScheduledMinutes: number; overtimeWorkedMinutes: number; workedMinutes: number; extraShiftMinutes: number; unscheduledMinutes: number; scheduledMinutes: number; leaveMinutes: number; presenceCount: number };
+    type Row = { overtimeScheduledMinutes: number; standardScheduledMinutes: number; overtimeWorkedMinutes: number; overtimeApprovedMinutes: number; workedMinutes: number; extraShiftMinutes: number; unscheduledMinutes: number; scheduledMinutes: number; leaveMinutes: number; absenceMinutes: number; deductionMinutes: number; lateMinutes: number; earlyDepartureMinutes: number; requiredMinutes: number; settlementEligibleMinutes: number; balanceMinutes: number; presenceCount: number };
     const rows = new Map<string, Row>();
-    const row = (id: string) => rows.get(id) ?? rows.set(id, { overtimeScheduledMinutes: 0, overtimeWorkedMinutes: 0, workedMinutes: 0, extraShiftMinutes: 0, unscheduledMinutes: 0, scheduledMinutes: 0, leaveMinutes: 0, presenceCount: 0 }).get(id)!;
+    const row = (id: string) => rows.get(id) ?? rows.set(id, { overtimeScheduledMinutes: 0, standardScheduledMinutes: 0, overtimeWorkedMinutes: 0, overtimeApprovedMinutes: 0, workedMinutes: 0, extraShiftMinutes: 0, unscheduledMinutes: 0, scheduledMinutes: 0, leaveMinutes: 0, absenceMinutes: 0, deductionMinutes: 0, lateMinutes: 0, earlyDepartureMinutes: 0, requiredMinutes: 0, settlementEligibleMinutes: 0, balanceMinutes: 0, presenceCount: 0 }).get(id)!;
     for (const p of presences) {
-      const m = mins(p.checkInAt, p.checkOutAt!);
+      const start = p.checkInAt > from ? p.checkInAt : from;
+      const finish = p.checkOutAt ? (p.checkOutAt < to ? p.checkOutAt : to) : (now < to ? now : to);
+      const m = mins(start, finish);
       const r = row(p.userId);
-      r.workedMinutes += m; r.presenceCount++;
+      r.workedMinutes += m; if (p.checkOutAt) r.presenceCount++;
       if (p.unscheduled) r.unscheduledMinutes += m;
       if (p.shift && p.shift.type !== 'REGULAR') r.extraShiftMinutes += m;
-      if (p.shift && p.shift.overtimeMinutes > 0) {
-        // overtime really worked = time stayed after the normal 08:00 hand-over, capped by the planned extension
-        const baseEnd = new Date(p.shift.endsAt.getTime() - p.shift.overtimeMinutes * 60_000);
-        r.overtimeWorkedMinutes += Math.min(p.shift.overtimeMinutes, mins(baseEnd, p.checkOutAt!));
+      if (p.shift && (p.shift.overtimeMinutes > 0 || finish > p.shift.endsAt)) {
+        const overtimeStart = new Date(p.shift.endsAt.getTime() - p.shift.overtimeMinutes * 60_000);
+        const planned = p.shift.overtimeMinutes > 0 ? Math.max(0, Math.min(p.shift.overtimeMinutes, mins(overtimeStart > start ? overtimeStart : start, finish < p.shift.endsAt ? finish : p.shift.endsAt))) : 0;
+        const beyond = Math.max(0, mins(p.shift.endsAt > start ? p.shift.endsAt : start, finish));
+        r.overtimeWorkedMinutes += planned + beyond;
       }
     }
-    for (const s of shifts) { const r = row(s.userId); r.scheduledMinutes += mins(s.startsAt, s.endsAt); r.overtimeScheduledMinutes += s.overtimeMinutes; }
-    for (const l of leaves) row(l.requesterId).leaveMinutes += overlapMins(l.startsAt, l.endsAt, from, to);
-
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: [...rows.keys()] } }, select: { id: true, firstName: true, lastName: true, role: true, isStudentWorker: true, workerPost: true, dormitoryId: true },
-    });
+    for (const s of shifts) {
+      const r = row(s.userId); r.scheduledMinutes += overlapMins(s.startsAt, s.endsAt, from, to); r.overtimeScheduledMinutes += s.overtimeMinutes; r.standardScheduledMinutes += overlapMins(s.startsAt, new Date(s.endsAt.getTime() - s.overtimeMinutes * 60000), from, to);
+      if (s.endsAt < now && s.presences.length === 0) {
+        const leaveForShift = leaves.filter(l => l.requesterId === s.userId && l.startsAt < s.endsAt && l.endsAt > s.startsAt);
+        const leaveWithinShift = Math.min(mins(s.startsAt, s.endsAt), leaveForShift.reduce((sum, l) => sum + overlapMins(l.startsAt, l.endsAt, s.startsAt, s.endsAt), 0));
+        if (!incidents.some(i => i.type === 'ABSENCE' && i.shiftId === s.id)) { const absent = Math.max(0, overlapMins(s.startsAt, s.endsAt, from, to) - Math.min(overlapMins(s.startsAt, s.endsAt, from, to), leaveWithinShift)); r.absenceMinutes += absent; r.deductionMinutes += absent; }
+      }
+    }
+    for (const l of leaves) { const leaveMins = overlapMins(l.startsAt, l.endsAt, from, to); const workedDuringLeave = presences.filter(p => p.userId === l.requesterId).reduce((sum, p) => sum + overlapMins(p.checkInAt, p.checkOutAt ?? now, l.startsAt, l.endsAt), 0); row(l.requesterId).leaveMinutes += Math.max(0, leaveMins - Math.min(leaveMins, workedDuringLeave)); }
+    for (const a of approvals) row(a.userId).overtimeApprovedMinutes += a.minutes;
+    for (const i of incidents) {
+      const r = row(i.userId || ''); if (!i.userId) continue;
+      if (!i.deductionWaived) r.deductionMinutes += i.deductibleMinutes;
+      if (i.type === 'LATE_ARRIVAL') r.lateMinutes += i.minutes;
+      if (i.type === 'EARLY_DEPARTURE') r.earlyDepartureMinutes += i.minutes;
+      if (i.type === 'ABSENCE') r.absenceMinutes += i.minutes;
+    }
+    for (const t of targets) { const monthEnd = new Date(Date.UTC(t.month.getUTCFullYear(), t.month.getUTCMonth() + 1, 1)); const overlap = overlapMins(t.month, monthEnd, from, to); const total = mins(t.month, monthEnd); row(t.userId).requiredMinutes += total ? Math.round(t.requiredMinutes * overlap / total) : 0; }
+    for (const r of rows.values()) { r.settlementEligibleMinutes = Math.max(0, r.workedMinutes - r.overtimeWorkedMinutes) + r.overtimeApprovedMinutes + r.leaveMinutes; r.balanceMinutes = r.requiredMinutes ? r.settlementEligibleMinutes - r.requiredMinutes : 0; }
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, firstName: true, lastName: true, role: true, isStudentWorker: true, workerPost: true, dormitoryId: true } });
     return {
       from: q.from, to: q.to,
-      note: 'Overtime = holiday extension of a shift (stay from 08:00 to 14:00 when the next morning is a holiday). overtimeScheduledMinutes comes from the roster; overtimeWorkedMinutes from the real check-out.',
-      staff: users
-        .map((u) => ({ ...u, ...rows.get(u.id)! }))
-        .sort((a, b) => a.lastName.localeCompare(b.lastName)),
+      note: 'کارکرد واقعی از حضور ثبت‌شده محاسبه می‌شود. اضافه‌کاری تأییدشده از ساعات کارکرد واقعی جدا و فقط یک‌بار در ساعات قابل احتساب لحاظ می‌شود؛ اضافه‌کاری تأییدنشده در تراز موظفی وارد نمی‌شود. مرخصی تأییدشده جداگانه گزارش و در تراز موظفی به‌عنوان زمان مجاز لحاظ می‌شود. کسری ناشی از تأخیر و خروج زودهنگام جداگانه نمایش داده می‌شود.',
+      staff: users.map((u) => ({ ...u, ...rows.get(u.id)! })).sort((a, b) => a.lastName.localeCompare(b.lastName)),
     };
   }
 

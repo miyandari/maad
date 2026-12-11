@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../common/auth-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
-  BulkRoomsDto, CreateBuildingDto, CreateDormitoryDto, CreateRoomDto, ListDormitoriesDto,
-  UpdateDormitoryDto, UpdateRoomDto,
+  BulkRoomsDto, CreateBuildingDto, CreateDormitoryDto, CreateRoomDto, ListDormitoriesDto, SetAttendanceQrDto,
+  UpdateBuildingDto, UpdateDormitoryDto, UpdateRoomDto,
 } from './dto/dormitory.dto';
 import { DormitoriesService } from './dormitories.service';
 
@@ -35,10 +35,30 @@ export class DormitoriesController {
   @Get('dormitories/:id/summary')
   summary(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) { return this.svc.summary(u, id); }
 
+  // Fixed printed QR used for both staff check-in and check-out.
+  @Get('dormitories/:id/attendance-qr') @Roles(Role.SYSTEM_MANAGER)
+  attendanceQr(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) { return this.svc.attendanceQr(u, id); }
+
+  @Post('dormitories/:id/attendance-qr/rotate') @Roles(Role.SYSTEM_MANAGER)
+  rotateAttendanceQr(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) { return this.svc.rotateAttendanceQr(u, id); }
+
+  @Patch('dormitories/:id/attendance-qr') @Roles(Role.SYSTEM_MANAGER)
+  setAttendanceQr(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: SetAttendanceQrDto) { return this.svc.setAttendanceQrEnabled(u, id, dto.enabled); }
+
   // ---- buildings (defined by DORM_SUPERVISOR; SYSTEM_MANAGER may also do it) ----
   @Post('dormitories/:id/buildings') @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
   createBuilding(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: CreateBuildingDto) {
     return this.svc.createBuilding(u, id, dto);
+  }
+
+  @Patch('buildings/:id') @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
+  updateBuilding(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: UpdateBuildingDto) {
+    return this.svc.updateBuilding(u, id, dto);
+  }
+
+  @Delete('buildings/:id') @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
+  deleteBuilding(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.svc.deleteBuilding(u, id);
   }
 
   @Get('dormitories/:id/buildings')

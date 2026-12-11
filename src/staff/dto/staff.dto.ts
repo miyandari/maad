@@ -24,11 +24,27 @@ export class ReplaceShiftDto {
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
+
+export class UpdateShiftDto {
+  @IsOptional() @IsUUID() userId?: string;
+  @IsOptional() @IsDateString() startsAt?: string;
+  @IsOptional() @IsDateString() endsAt?: string;
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+}
+
+export class ResetShiftRangeDto {
+  @IsOptional() @IsUUID() dormitoryId?: string;
+  @Matches(DATE_RE) from: string;
+  @Matches(DATE_RE) to: string;
+}
+
 export class ListShiftsDto extends PaginationDto {
   @IsOptional() @IsUUID() dormitoryId?: string;
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
+  /** Cancelled shifts are hidden by default; managers may explicitly include them. */
+  @IsOptional() @Transform(toBool) @IsBoolean() includeCancelled?: boolean;
 }
 
 /** Device position at the moment of the action (taken on the device; for offline actions at click time). */
@@ -45,8 +61,9 @@ export class ClosePresenceDto {
 }
 
 export class CheckInDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) qrToken: string;
   @IsOptional() @ValidateNested() @Type(() => GeoDto) location?: GeoDto;
-  /** Time the action really happened (set by the offline queue). Accepted up to 7 days back. */
+  /** Accepted for older clients only; QR attendance time is always assigned by the server. */
   @IsOptional() @IsDateString() clientTime?: string;
   @IsOptional() @IsUUID() dormitoryId?: string;
   /** The attendant whose shift is being taken over (تحویل شیفت). */
@@ -76,6 +93,7 @@ export class ListLeavesDto extends PaginationDto {
 }
 
 export class CheckOutDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) qrToken: string;
   @IsOptional() @ValidateNested() @Type(() => GeoDto) location?: GeoDto;
   @IsOptional() @IsString() @MaxLength(1000) handoverNote?: string;
   @IsOptional() @IsDateString() clientTime?: string;
@@ -87,6 +105,7 @@ export class ShiftSettingsDto {
   @IsInt() @Min(0) @Max(23) holidayEndHour: number;
   /** 0 = Sunday ... 5 = Friday ... 6 = Saturday */
   @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) weeklyOffDays: number[];
+  @IsOptional() @IsInt() @Min(0) @Max(120) graceMinutes?: number;
 }
 
 export class HolidayItemDto {
@@ -114,4 +133,41 @@ export class GenerateShiftsDto {
   @IsOptional() @IsInt() @Min(0) firstIndex?: number;
   /** true = only compute and return the plan. */
   @IsOptional() @IsBoolean() dryRun?: boolean;
+}
+
+export class ListShiftOperationsDto extends PaginationDto {
+  @IsOptional() @IsUUID() dormitoryId?: string;
+  @IsOptional() @IsUUID() userId?: string;
+  @IsOptional() @IsBoolean() @Transform(toBool) pendingOnly?: boolean;
+}
+
+export class DecideOvertimeDto {
+  @IsBoolean() approve: boolean;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+export class SetMonthlyTargetDto {
+  @IsUUID() userId: string;
+  @Matches(/^\d{4}-\d{2}-01$/) month: string;
+  @IsInt() @Min(0) @Max(100000) requiredMinutes: number;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+export class ResolveShiftIncidentDto {
+  @IsString() @IsNotEmpty() @MaxLength(500) note: string;
+  @IsOptional() @Transform(toBool) @IsBoolean() waiveDeduction?: boolean;
+}
+
+export class ManualPresenceDto {
+  @IsUUID() userId: string;
+  @IsOptional() @IsUUID() dormitoryId?: string;
+  @IsDateString() checkInAt: string;
+  @IsDateString() checkOutAt: string;
+  @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
+}
+
+export class CorrectPresenceDto {
+  @IsOptional() @IsDateString() checkInAt?: string;
+  @IsOptional() @IsDateString() checkOutAt?: string | null;
+  @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
 }

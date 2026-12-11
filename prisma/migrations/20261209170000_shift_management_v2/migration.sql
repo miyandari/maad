@@ -1,0 +1,1 @@
+ALTER TABLE "ShiftSettings" ADD COLUMN "graceMinutes" INTEGER NOT NULL DEFAULT 15;
