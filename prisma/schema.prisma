@@ -1152,3 +1152,18 @@ model MonthlyWorkTarget {
   @@unique([universityId, userId, month])
   @@index([universityId, month])
 }
+
+
+// Global SMS gateway settings managed by the senior administrator.
+model SmsGatewaySetting {
+  id              String   @id @default("global")
+  provider        String   @default("log")
+  username        String?
+  apiKeyEncrypted String?
+  senderNumber    String?
+  baseUrl         String   @default("https://rest.payamak-panel.com")
+  enabled         Boolean  @default(false)
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

@@ -1159,8 +1159,29 @@ async function pStudents(box) {
     } catch (e) { if (e.status === 404) toast('این کد ملی در فهرست بارگذاری‌شده پیدا نشد؛ اطلاعات را دستی وارد کنید.', 'warn'); else toast(e.message, 'err'); }
   });
   box.append(card("دانشجوی جدید", h("p", { class: "muted" }, "با واردکردن کد ملی، اطلاعات فهرست مرجع جستجو می‌شود. مشخصات را بررسی و در صورت نیاز اصلاح کنید؛ سپس ثبت نهایی را انجام دهید. جنسیت دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."), newStudentForm));
-  const list = await api("GET", "/students?limit=100");
-  box.append(card("دانشجویان", table([
+  // دریافت خودکار همه صفحات؛ API در هر درخواست حداکثر ۱۰۰ دانشجو برمی‌گرداند.
+  const pageSize = 100;
+  let page = 1;
+  let list = await api("GET", `/students?page=${page}&limit=${pageSize}`);
+  const allStudents = Array.isArray(list.items) ? [...list.items] : [];
+  const totalStudents = Number.isFinite(Number(list.total)) ? Number(list.total) : null;
+
+  // اگر total در پاسخ موجود باشد، دقیقاً تا دریافت همه رکوردها ادامه می‌دهیم.
+  // در غیر این صورت، دریافت صفحات تا رسیدن به صفحه ناقص ادامه پیدا می‌کند.
+  while (
+    (totalStudents !== null && allStudents.length < totalStudents) ||
+    (totalStudents === null && list.items && list.items.length === pageSize)
+  ) {
+    page++;
+    list = await api("GET", `/students?page=${page}&limit=${pageSize}`);
+    const nextItems = Array.isArray(list.items) ? list.items : [];
+    if (nextItems.length === 0) break;
+    allStudents.push(...nextItems);
+  }
+
+  box.append(card("دانشجویان", h("p", { class: "muted" },
+    `تعداد دانشجویان: ${num(totalStudents !== null ? totalStudents : allStudents.length)} نفر`),
+    table([
     { h: "نام", f: (s) => fullName(s) }, { h: "کد ملی", f: (s) => s.nationalId }, { h: "موبایل", f: (s) => s.phone || "—" },
     { h: "مقطع", f: (s) => s.degree ? t("degree", s.degree) : "—" },
     { h: "وضعیت", f: (s) => tag(t("residency", s.status), s.status === "RESIDENT" ? "ok" : s.status === "ON_LEAVE" ? "warn" : "") },
@@ -1175,7 +1196,7 @@ async function pStudents(box) {
         s.status === "ON_LEAVE" ? act("بازگشت", async () => { await api("POST", `/students/${s.id}/return`); reload(); }, "ok") : null,
       ];
     } },
-  ], list.items)));
+  ], allStudents)));
 }
 
 async function pAttendance(box) {
@@ -1941,7 +1962,12 @@ function printDormitoryQr(name, holder) {
   const safeName = String(name).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   const w = window.open("", "_blank", "width=700,height=800");
   if (!w) return toast("اجازه بازشدن پنجره چاپ را به مرورگر بدهید", "err");
-  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>QR حضور ${safeName}</title><style>body{font-family:Tahoma,Arial;text-align:center;padding:35px}img{width:360px;height:360px;image-rendering:pixelated}.hint{font-size:14px;color:#444;margin-top:24px}</style><h1>کد حضور و خروج کارکنان</h1><h2>${safeName}</h2><img src="${src}"><p class="hint">برای اعلام حضور و اعلام خروج، همین کد را با گوشی اسکن کنید.</p><script>window.onload=()=>window.print()<\/script></html>`);
+  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>QR حضور ${safeName}</title><style>body{font-family:Tahoma,Arial;text-align:center;padding:35px}img{width:360px;height:360px;image-rendering:pixelated}.hint{font-size:14px;color:#444;margin-top:24px}
+.sms-settings .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:14px 0}
+.sms-settings .field{display:flex;flex-direction:column;gap:7px;min-width:0;font-weight:600}
+.sms-settings .field input,.sms-settings .field select{width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:inherit}
+.sms-settings .checkline{display:flex;align-items:center;gap:9px;margin:12px 0}
+</style><h1>کد حضور و خروج کارکنان</h1><h2>${safeName}</h2><img src="${src}"><p class="hint">برای اعلام حضور و اعلام خروج، همین کد را با گوشی اسکن کنید.</p><script>window.onload=()=>window.print()<\/script></html>`);
   w.document.close();
 }
 
@@ -2915,9 +2941,54 @@ async function pModelRoom(box) {
 }
 
 const DASH = ["dash", "داشبورد", pDash];
+
+async function pSmsSettings(box) {
+  const cfg = await api("GET", "/system/sms-settings");
+  const provider = h("select", {}, h("option", { value: "smsline" }, "SMSLine"), h("option", { value: "log" }, "حالت آزمایشی (بدون ارسال واقعی)"));
+  provider.value = cfg.provider || "smsline";
+  const enabled = h("input", { type: "checkbox" }); enabled.checked = !!cfg.enabled;
+  const username = h("input", { value: cfg.username || "", autocomplete: "off", placeholder: "نام کاربری پنل پیامکی" });
+  const apiKey = h("input", { type: "password", autocomplete: "new-password", placeholder: cfg.hasApiKey ? "برای حفظ امنیت، کلید فعلی ثبت شده؛ برای تعویض مقدار جدید وارد کنید" : "API Key دریافتی از SMSLine" });
+  const sender = h("input", { value: cfg.senderNumber || "9999178159", dir: "ltr", placeholder: "9999178159" });
+  const base = h("input", { value: cfg.baseUrl || "https://rest.payamak-panel.com", dir: "ltr" });
+  const testTo = h("input", { dir: "ltr", placeholder: "09123456789", inputmode: "numeric" });
+  const help = (tip) => h("span", { title: tip, style: "display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:50%;width:19px;height:19px;color:var(--primary);font-size:12px;cursor:help;margin-right:6px" }, "?");
+  const field = (label, input, tip) => h("label", { class: "field" }, h("span", {}, label, help(tip)), input);
+  const status = h("p", { class: "muted" }, cfg.updatedAt ? `آخرین تغییر: ${new Date(cfg.updatedAt).toLocaleString("fa-IR")}` : "هنوز تنظیماتی ذخیره نشده است.");
+  const save = h("button", { class: "btn primary", onclick: async () => {
+    const done = busyButton(save);
+    try {
+      const payload = { provider: provider.value, enabled: enabled.checked, username: username.value.trim(), senderNumber: sender.value.trim(), baseUrl: base.value.trim(), ...(apiKey.value.trim() ? { apiKey: apiKey.value.trim() } : {}) };
+      const r = await api("PUT", "/system/sms-settings", payload);
+      apiKey.value = ""; apiKey.placeholder = r.hasApiKey ? "کلید محرمانه ذخیره شده است؛ برای تغییر، کلید جدید وارد کنید" : "API Key";
+      status.textContent = "تنظیمات با موفقیت ذخیره شد.";
+      toast("تنظیمات پیامک ذخیره شد");
+    } catch (e) { toast(e.message, "err"); }
+    finally { done(); }
+  } }, "ذخیره تنظیمات");
+  const test = h("button", { class: "btn", onclick: async () => {
+    const done = busyButton(test);
+    try { const r = await api("POST", "/system/sms-settings/test", { to: latinDigits(testTo.value.trim()) }); toast(r.message || "درخواست ارسال ثبت شد"); }
+    catch (e) { toast(e.message, "err"); }
+    finally { done(); }
+  } }, "ارسال پیامک آزمایشی");
+  const fields = h("div", { class: "form-grid sms-settings" },
+    field("ارائه‌دهنده سرویس", provider, "شرکت ارائه‌دهنده پیامک را انتخاب کنید. در حالت آزمایشی هیچ پیامک واقعی ارسال نمی‌شود."),
+    field("نام کاربری پنل", username, "نام کاربری ورود به پنل SMSLine است؛ با API Key تفاوت دارد."),
+    field("API Key", apiKey, "کلید وب‌سرویس SMSLine است و به‌جای رمز عبور معمولی پنل در درخواست API استفاده می‌شود. مقدار ذخیره‌شده هرگز نمایش داده نمی‌شود."),
+    field("شماره خط ارسال‌کننده", sender, "شماره‌ای است که پیامک‌ها از آن ارسال می‌شوند. شماره فعلی شما 9999178159 است."),
+    field("آدرس وب‌سرویس", base, "نشانی اصلی REST API شرکت پیامکی است. فقط در صورت اعلام شرکت آن را تغییر دهید.")
+  );
+  box.append(card("تنظیمات پنل پیامک", h("p", { class: "muted" }, "این تنظیمات برای کد ورود دانشجویان و پیامک‌های ارسالی کارکنان استفاده می‌شود. فقط مدیر ارشد به این صفحه دسترسی دارد."), fields,
+    h("label", { class: "checkline" }, enabled, "فعال‌سازی ارسال پیامک واقعی"),
+    h("div", { class: "row", style: "gap:10px;flex-wrap:wrap" }, save, status),
+    h("hr"), h("h3", {}, "آزمایش ارسال پیامک"), h("div", { class: "sms-settings" }, field("شماره موبایل مقصد", testTo, "شماره‌ای را وارد کنید که اجازه دریافت پیامک آزمایشی آن را دارید.")), test,
+    h("p", { class: "muted" }, "وضعیت تحویل پیامک از طریق گزارش شرکت قابل بررسی است؛ در نسخه فعلی API گزارش وضعیت و موجودی SMSLine هنوز متصل نشده است.")));
+}
+
 const MENUS = {
   SUPER_ADMIN: [DASH, ["unis", "دانشگاه‌ها و مدیران ارشد", pUnis], ["sys", "وضعیت سیستم", pSystem], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections]],
-  SENIOR_ADMIN: [DASH, ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["studentdir", "بارگذاری اطلاعات دانشجویان", pStudentDirectory], ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates]],
+  SENIOR_ADMIN: [DASH, ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["studentdir", "بارگذاری اطلاعات دانشجویان", pStudentDirectory], ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates], ["smscfg", "تنظیمات پیامک", pSmsSettings]],
   SYSTEM_MANAGER: [DASH,
     { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
     { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
@@ -3169,8 +3240,8 @@ function studentLoginForm() {
         const done = busyButton(btn);
         try {
           ctx = { nationalId: latinDigits(nid.value.trim()), universityCode: uni.value.trim() };
-          await api("POST", "/student-auth/request-code", { nationalId: ctx.nationalId, ...(ctx.universityCode ? { universityCode: ctx.universityCode } : {}) });
-          step2();
+          const sent = await api("POST", "/student-auth/request-code", { nationalId: ctx.nationalId, ...(ctx.universityCode ? { universityCode: ctx.universityCode } : {}) });
+          step2(sent.maskedPhone || "");
         } catch (ex) {
           if (String(ex.message).includes("کد دانشگاه")) uniWrap.style.display = "block";
           fail(loginError(ex)); done();
@@ -3179,7 +3250,7 @@ function studentLoginForm() {
     }, h("div", { class: "login-info" }, "کد ملی خود را وارد کنید؛ کد ورود به موبایلی که در سامانه برای شما ثبت شده پیامک می‌شود."),
       h("div", { class: "lf" }, svgIcon(ICON.user), nid), uniWrap, btn));
   };
-  const step2 = () => {
+  const step2 = (maskedPhone = "") => {
     wrap.replaceChildren();
     const code = h("input", { placeholder: "کد ۶ رقمی", dir: "ltr", inputmode: "numeric", maxlength: "6", autocomplete: "one-time-code", required: true, autofocus: true });
     const btn = h("button", { class: "login-btn", type: "submit" }, "ورود");
@@ -3190,7 +3261,7 @@ function studentLoginForm() {
       left--; resend.textContent = left > 0 ? `ارسال دوباره (${faDigits(left)})` : "ارسال دوباره"; resend.disabled = left > 0;
       if (left <= 0) clearInterval(timer);
     }, 1000);
-    resend.onclick = async () => { try { await api("POST", "/student-auth/request-code", { nationalId: ctx.nationalId, ...(ctx.universityCode ? { universityCode: ctx.universityCode } : {}) }); toast("کد دوباره ارسال شد"); step2(); } catch (ex) { fail(loginError(ex)); } };
+    resend.onclick = async () => { try { const sent = await api("POST", "/student-auth/request-code", { nationalId: ctx.nationalId, ...(ctx.universityCode ? { universityCode: ctx.universityCode } : {}) }); toast("درخواست ارسال انجام شد"); step2(sent.maskedPhone || maskedPhone); } catch (ex) { fail(loginError(ex)); } };
     wrap.append(err, h("form", {
       onsubmit: async (e) => {
         e.preventDefault(); err.style.display = "none";
@@ -3198,7 +3269,9 @@ function studentLoginForm() {
         try { const r = await api("POST", "/student-auth/verify", { nationalId: ctx.nationalId, code: latinDigits(code.value.trim()), ...(ctx.universityCode ? { universityCode: ctx.universityCode } : {}) }); loginWith(r.accessToken); }
         catch (ex) { fail(loginError(ex)); done(); }
       },
-    }, h("div", { class: "login-info" }, "کد ۶ رقمی را که پیامک شد وارد کنید (۵ دقیقه اعتبار دارد)."),
+    }, h("div", { class: "login-info" }, maskedPhone
+      ? ["کد ورود به شماره ", h("span", { dir: "ltr", style: "direction:ltr;unicode-bidi:isolate;display:inline-block" }, maskedPhone), " ارسال شد. کد ۶ رقمی تا ۵ دقیقه اعتبار دارد."]
+      : "اگر شماره موبایل شما در سامانه ثبت باشد، کد ورود ارسال می‌شود. کد ۶ رقمی ۵ دقیقه اعتبار دارد."),
       h("div", { class: "lf" }, svgIcon(ICON.lock), code), btn,
       h("div", { class: "row", style: "justify-content:center;margin-top:12px" }, resend, h("button", { type: "button", class: "btn sm ghost", onclick: step1 }, "تغییر کد ملی"))));
   };

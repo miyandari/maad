@@ -56,15 +56,17 @@ export class StudentAuthService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.studentOtp.create({ data: { studentId: st.id, codeHash: this.hash(st.id, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
     try {
-      // the login code goes out as a template message (Kavenegar verify/lookup); the text lives in the panel template
-      await this.sms.sendTemplate(phone, this.config.get<string>('KAVENEGAR_LOGIN_TEMPLATE') || 'token', [code]);
+      // SMSLine uses ordinary SendSMS text messages (no template/pattern).
+      await this.sms.send(phone, `کد ورود شما به سامانه ماد: ${code}`);
     } catch (e) {
+      await this.prisma.studentOtp.updateMany({ where: { studentId: st.id, consumedAt: null }, data: { consumedAt: new Date() } }).catch(() => undefined);
       this.logger.error(`SMS failed: ${(e as Error).message}`);
       throw new BadRequestException('ارسال پیامک ممکن نشد؛ کمی بعد دوباره تلاش کنید.');
     }
     // TEST MODE (SMS_PROVIDER=log): no real SMS is sent, so the code is printed in the server log
     if (this.sms.name === 'log') this.logger.warn(`[TEST MODE] login code for national ID ${toLatin(nationalId)}: ${code}`);
-    return GENERIC;
+    const maskedPhone = phone.slice(0, 3) + '****' + phone.slice(-4);
+    return { ok: true, sent: true, maskedPhone, message: `کد ورود به شماره ${maskedPhone} ارسال شد.` };
   }
 
   async verify(nationalId: string, code: string, universityCode?: string) {
