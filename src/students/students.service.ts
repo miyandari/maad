@@ -145,7 +145,7 @@ export class StudentsService {
         select: {
           id: true, kind: true, dormitoryId: true,
           student: { select: { id: true, firstName: true, lastName: true, nationalId: true, studentNumber: true, status: true } },
-          room: { select: { number: true, building: { select: { name: true } } } },
+          room: { select: { number: true, capacity: true, building: { select: { name: true } } } },
           bed: { select: { label: true } },
         },
       }) : Promise.resolve([]),
@@ -161,7 +161,7 @@ export class StudentsService {
       dormitories: dormitories.map(d => ({
         ...d, residentCount: countMap.get(d.id) ?? 0,
         students: assignments.filter(a => a.dormitoryId === d.id).map(a => ({
-          ...a.student, roomNumber: a.room.number, buildingName: a.room.building.name,
+          ...a.student, roomNumber: a.room.number, roomCapacity: a.room.capacity, buildingName: a.room.building.name,
           bedLabel: a.bed?.label ?? null, assignmentKind: a.kind,
         })),
       })),
@@ -171,6 +171,16 @@ export class StudentsService {
   async list(actor: AuthUser, q: ListStudentsDto) {
     const filters: Prisma.StudentWhereInput[] = [this.visibility(actor)];
     if (q.status) filters.push({ status: q.status });
+    const housingFilter = q.housingFilter ?? 'ALL';
+    if (housingFilter === 'UNHOUSED') {
+      filters.push({ status: ResidencyStatus.NOT_HOUSED, assignments: { none: { endedAt: null } } });
+    } else if (housingFilter === 'ON_LEAVE') {
+      filters.push({ status: ResidencyStatus.ON_LEAVE });
+    } else if (housingFilter === 'CHECKED_OUT') {
+      filters.push({ status: ResidencyStatus.CHECKED_OUT });
+    } else if (housingFilter === 'BED' || housingFilter === 'EXTRA' || housingFilter === 'FLOOR') {
+      filters.push({ assignments: { some: { endedAt: null, kind: housingFilter as AssignmentKind } } });
+    }
     const active: Prisma.AssignmentWhereInput = { endedAt: null };
     if (q.dormitoryId) active.dormitoryId = q.dormitoryId;
     if (q.roomId) active.roomId = q.roomId;
@@ -498,16 +508,16 @@ export class StudentsService {
         { nationalId: { contains: toLatin(term) } }, { studentNumber: { contains: toLatin(term), mode: 'insensitive' } },
       ] } : {}) } },
       orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
-      select: { dormitoryId: true, kind: true, student: { select: { nationalId: true, studentNumber: true, firstName: true, lastName: true, phone: true, landline: true, major: true, degree: true, guardianPhone: true, status: true } }, room: { select: { number: true, building: { select: { name: true } } } }, bed: { select: { label: true } } },
+      select: { dormitoryId: true, kind: true, student: { select: { nationalId: true, studentNumber: true, firstName: true, lastName: true, phone: true, landline: true, major: true, degree: true, guardianPhone: true, status: true } }, room: { select: { number: true, capacity: true, building: { select: { name: true } } } }, bed: { select: { label: true } } },
     }) : [];
     const dormNames = new Map(dormitories.map(x => [x.id, x.name]));
-    const headers = ['نام و نام خانوادگی', 'کد ملی', 'شماره دانشجویی', 'شماره تلفن همراه', 'شماره تلفن ثابت', 'رشته', 'مقطع', 'شماره تلفن اولیا', 'خوابگاه', 'ساختمان', 'شماره اتاق', 'تخت', 'وضعیت'];
+    const headers = ['نام و نام خانوادگی', 'کد ملی', 'شماره دانشجویی', 'شماره تلفن همراه', 'شماره تلفن ثابت', 'رشته', 'مقطع', 'شماره تلفن اولیا', 'خوابگاه', 'ساختمان', 'شماره اتاق', 'ظرفیت اتاق', 'تخت', 'وضعیت'];
     const rows = assignments.map(a => ({
       'نام و نام خانوادگی': `${a.student.firstName} ${a.student.lastName}`,
       'کد ملی': a.student.nationalId, 'شماره دانشجویی': a.student.studentNumber ?? '',
       'شماره تلفن همراه': a.student.phone ?? '', 'شماره تلفن ثابت': a.student.landline ?? '',
       'رشته': a.student.major ?? '', 'مقطع': a.student.degree ?? '', 'شماره تلفن اولیا': a.student.guardianPhone ?? '',
-      'خوابگاه': dormNames.get(a.dormitoryId) ?? '', 'ساختمان': a.room.building.name, 'شماره اتاق': a.room.number,
+      'خوابگاه': dormNames.get(a.dormitoryId) ?? '', 'ساختمان': a.room.building.name, 'شماره اتاق': a.room.number, 'ظرفیت اتاق': a.room.capacity,
       'تخت': a.bed?.label ?? (a.kind === 'FLOOR' ? 'کف‌خواب' : a.kind === 'EXTRA' ? 'مازاد' : ''), 'وضعیت': a.student.status,
     }));
     if (format === 'xlsx') {

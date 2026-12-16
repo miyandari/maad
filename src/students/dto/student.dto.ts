@@ -2,8 +2,9 @@ import { OmitType, PartialType } from '@nestjs/mapped-types';
 import {
   AssignmentKind, DegreeLevel, EmergencyRelation, Gender, GuardianRelation, ResidencyStatus,
 } from '@prisma/client';
-import { IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, IsIn } from 'class-validator';
 import { MOBILE_RE } from '../../common/phone';
+import { Transform } from 'class-transformer';
 import { IsNationalId } from '../../common/national-id';
 import { PaginationDto } from '../../common/pagination.dto';
 
@@ -19,10 +20,10 @@ export class CreateStudentDto {
   @IsOptional() @IsEnum(DegreeLevel) degree?: DegreeLevel;
   @IsOptional() @IsString() major?: string;
   /** Student's own mobile is optional; if supplied, it must be a valid Iranian mobile. */
-  @IsOptional() @Matches(MOBILE_RE, { message: 'phone must be an Iranian mobile number' }) phone?: string;
+  @Transform(({ value }) => value === '' || value === null ? undefined : value) @IsOptional() @Matches(MOBILE_RE, { message: 'شماره همراه باید یک شماره موبایل معتبر ایران باشد.' }) phone?: string;
   @IsOptional() @IsString() @MaxLength(20) landline?: string;
   /** Guardian mobile and who it belongs to (father / mother). */
-  @IsOptional() @Matches(MOBILE_RE, { message: 'guardianPhone must be an Iranian mobile number' }) guardianPhone?: string;
+  @Transform(({ value }) => value === '' || value === null ? undefined : value) @IsOptional() @Matches(MOBILE_RE, { message: 'شماره همراه اولیا باید یک شماره موبایل معتبر ایران باشد.' }) guardianPhone?: string;
   @IsOptional() @IsEnum(GuardianRelation) guardianRelation?: GuardianRelation;
   /** Emergency contact: friend / brother / sister / relative. */
   @IsOptional() @IsString() @MaxLength(20) emergencyContactPhone?: string;
@@ -44,6 +45,9 @@ export class ListStudentsDto extends PaginationDto {
   @IsOptional() @IsUUID() roomId?: string;
   @IsOptional() @IsEnum(ResidencyStatus) status?: ResidencyStatus;
   @IsOptional() @IsString() @MaxLength(50) q?: string;
+  /** Housing view filter; assignment kinds are distinct from residency status. */
+  @IsOptional() @IsIn(['ALL', 'UNHOUSED', 'BED', 'EXTRA', 'FLOOR', 'ON_LEAVE', 'CHECKED_OUT'])
+  housingFilter?: 'ALL' | 'UNHOUSED' | 'BED' | 'EXTRA' | 'FLOOR' | 'ON_LEAVE' | 'CHECKED_OUT';
 }
 
 export class PlaceDto {

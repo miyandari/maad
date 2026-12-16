@@ -220,10 +220,17 @@ export class UsersService {
 
   /** Permissions can only be granted by someone who holds them (the super admin holds all). */
   async setPermissions(actor: AuthUser, id: string, permissions: string[]) {
-    const target = await this.manageableTarget(actor, id);
+    const target = actor.role === Role.SENIOR_ADMIN
+      ? await this.prisma.user.findFirst({
+          where: { id, universityId: requireUniversity(actor), role: { notIn: [Role.SUPER_ADMIN, Role.SENIOR_ADMIN, Role.STUDENT] } },
+        }).then((user) => {
+          if (!user) throw new NotFoundException('User not found');
+          return user;
+        })
+      : await this.manageableTarget(actor, id);
     const wanted = [...new Set(permissions)];
     const added = wanted.filter((p) => !target.permissions.includes(p));
-    const held = actor.role === Role.SUPER_ADMIN ? [...PERMISSIONS] : actor.permissions ?? [];
+    const held = actor.role === Role.SUPER_ADMIN || actor.role === Role.SENIOR_ADMIN ? [...PERMISSIONS] : actor.permissions ?? [];
     const missing = added.filter((p) => !held.includes(p));
     if (missing.length) throw new ForbiddenException(`You cannot grant permissions you do not hold: ${missing.join(', ')}`);
     const user = await this.prisma.user.update({ where: { id }, data: { permissions: wanted }, select: USER_SELECT });

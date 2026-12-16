@@ -173,11 +173,17 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
 .vchips button{font-size:12px}
 .msgbox{width:100%;max-width:640px;min-height:110px}
 .sendinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.mobile-nav-toggle,.mobile-nav-backdrop{display:none}
 @media(max-width:800px){
-  nav button.ng{display:none}nav button.sub{padding-right:12px}nav button.sub.hide{display:block}
   .shell{flex-direction:column;padding:12px;gap:12px}
-  nav{flex:none;width:100%;position:static;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:6px}
-  nav button{width:auto;flex:none;white-space:nowrap;margin:0}
+  .app-nav{position:fixed;z-index:1002;top:0;right:0;bottom:0;width:min(86vw,340px);max-width:340px;overflow-y:auto;border-radius:0 0 0 18px;transform:translateX(110%);transition:transform .22s ease;display:block;padding:14px;box-shadow:-12px 0 32px rgba(0,0,0,.2)}
+  .app-nav.open{transform:translateX(0)}
+  .app-nav button{width:100%;text-align:right;white-space:normal;margin:2px 0}
+  .app-nav button.sub{padding-right:22px}
+  .mobile-nav-backdrop{display:block;position:fixed;inset:0;background:rgba(8,20,36,.48);z-index:1001;opacity:0;pointer-events:none;transition:opacity .2s}
+  .mobile-nav-backdrop.open{opacity:1;pointer-events:auto}
+  .mobile-nav-toggle{display:inline-flex!important;align-items:center;justify-content:center}
+  .shell{padding-top:12px}
   header{padding:10px 14px}.brand .who{display:none}
   .grid{grid-template-columns:repeat(2,1fr)}
   .form,.modal .form{grid-template-columns:1fr}
@@ -421,6 +427,28 @@ const degreeOptions = [
 let token = localStorage.getItem("mad_token");
 let me = null;
 /* ---------- API + offline layer ---------- */
+function faErrorMessage(message) {
+  const raw = Array.isArray(message) ? message.join(" | ") : String(message || "");
+  const exact = {
+    "guardianPhone must be an Iranian mobile number": "شماره همراه اولیا باید یک شماره موبایل معتبر ایران باشد.",
+    "phone must be an Iranian mobile number": "شماره همراه باید یک شماره موبایل معتبر ایران باشد.",
+    "you need to smsSend permmission to send sms": "برای ارسال پیامک، مجوز ارسال پیامک برای حساب شما فعال نیست.",
+    "You need sms.send permission to send SMS": "برای ارسال پیامک، مجوز ارسال پیامک برای حساب شما فعال نیست.",
+    "Unauthorized": "برای انجام این عملیات باید وارد سامانه شوید.",
+    "Forbidden": "شما مجوز انجام این عملیات را ندارید.",
+    "Not Found": "اطلاعات موردنظر پیدا نشد.",
+    "Internal server error": "خطای داخلی سرور رخ داده است. لطفاً بعداً دوباره تلاش کنید."
+  };
+  if (exact[raw]) return exact[raw];
+  return raw
+    .replace(/guardianPhone/g, "شماره همراه اولیا")
+    .replace(/phone/g, "شماره همراه")
+    .replace(/must be an Iranian mobile number/gi, "باید یک شماره موبایل معتبر ایران باشد")
+    .replace(/must be a string/gi, "باید متن معتبر باشد")
+    .replace(/should not be empty/gi, "نباید خالی باشد")
+    .replace(/must be a UUID/gi, "شناسه انتخاب‌شده معتبر نیست")
+    .replace(/must be one of the following values: /gi, "مقدار انتخاب‌شده باید یکی از این موارد باشد: ");
+}
 class NetError extends Error {}
 const uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
 
@@ -441,7 +469,7 @@ async function rawFetchInner(method, path, body, idemKey) {
   try { data = await res.json(); } catch { /* empty body */ }
   if (!res.ok) {
     const m = data && data.message;
-    const err = new Error(Array.isArray(m) ? m.join(" | ") : m || "خطا " + res.status);
+    const err = new Error(m ? faErrorMessage(m) : "خطا " + res.status);
     err.status = res.status;
     throw err;
   }
@@ -822,7 +850,7 @@ async function pUsers(box) {
   const isMgr = me.role === "SYSTEM_MANAGER";
   if (!pUsers.st) pUsers.st = { page: 1, role: "", dormitoryId: "", employmentType: "", search: "", sortBy: "createdAt", sortDir: "desc" };
   const US = pUsers.st; // kept across reloads so the filters survive an edit
-  if (!isMgr) { US.role = ""; US.dormitoryId = ""; US.employmentType = ""; }
+  if (!isMgr && me.role !== "SENIOR_ADMIN") { US.role = ""; US.dormitoryId = ""; US.employmentType = ""; }
   const PAGE = 25;
   const holder = h("div");
   const sortCfg = {
@@ -830,12 +858,14 @@ async function pUsers(box) {
     set: (k) => { if (US.sortBy === k) US.sortDir = US.sortDir === "asc" ? "desc" : "asc"; else { US.sortBy = k; US.sortDir = "asc"; } US.page = 1; draw(); },
   };
   const rowMenu = (u) => {
-    if (u.id === me.id || !roles.includes(u.role)) return "";
+    if (u.id === me.id) return "";
+    const seniorPermissionManager = me.role === "SENIOR_ADMIN" && !["SUPER_ADMIN", "SENIOR_ADMIN", "STUDENT"].includes(u.role);
+    if (!roles.includes(u.role) && !seniorPermissionManager) return "";
     const items = [
-      ["ویرایش", () => editUserModal(u, roles)],
-      ["ریست رمز", () => modal("رمز جدید برای " + fullName(u), [{ name: "newPassword", label: "رمز جدید (حداقل ۶ کاراکتر)", required: true, ltr: true }], "ثبت",
-        async (d) => { await api("POST", `/users/${u.id}/reset-password`, d); toast("رمز تغییر کرد و قفل حساب (در صورت وجود) برداشته شد"); })],
-      ...(me.role === "SENIOR_ADMIN" || (me.role === "SYSTEM_MANAGER" && (me.permissions || []).includes("sms.send")) ? [[
+      ...(roles.includes(u.role) ? [["ویرایش", () => editUserModal(u, roles)]] : []),
+      ...(roles.includes(u.role) ? [["ریست رمز", () => modal("رمز جدید برای " + fullName(u), [{ name: "newPassword", label: "رمز جدید (حداقل ۶ کاراکتر)", required: true, ltr: true }], "ثبت",
+        async (d) => { await api("POST", `/users/${u.id}/reset-password`, d); toast("رمز تغییر کرد و قفل حساب (در صورت وجود) برداشته شد"); })]] : []),
+      ...(seniorPermissionManager || (roles.includes(u.role) && me.role === "SYSTEM_MANAGER" && (me.permissions || []).includes("sms.send")) ? [[
         (u.permissions || []).includes("sms.send") ? "گرفتن دسترسی ارسال پیامک" : "دادن دسترسی ارسال پیامک",
         async () => {
           const has = (u.permissions || []).includes("sms.send");
@@ -843,7 +873,7 @@ async function pUsers(box) {
           await api("PATCH", `/users/${u.id}/permissions`, { permissions: next });
           toast(has ? "دسترسی ارسال پیامک گرفته شد" : "دسترسی ارسال پیامک داده شد؛ کاربر یک بار صفحه را تازه کند"); reload();
         }]] : []),
-      [u.isActive ? "غیرفعال کردن" : "فعال کردن", async () => { await api("PATCH", `/users/${u.id}/active`, { isActive: !u.isActive }); reload(); }, u.isActive ? "danger" : ""],
+      ...(roles.includes(u.role) ? [[u.isActive ? "غیرفعال کردن" : "فعال کردن", async () => { await api("PATCH", `/users/${u.id}/active`, { isActive: !u.isActive }); reload(); }, u.isActive ? "danger" : ""]] : []),
     ];
     if (bound.includes(u.role)) {
       if (isMgr) items.push(["تغییر خوابگاه", () => modal("خوابگاه " + fullName(u),
@@ -884,10 +914,10 @@ async function pUsers(box) {
   const search = h("input", { type: "search", placeholder: "نام یا کد ملی", value: US.search, oninput: () => { clearTimeout(timer); timer = setTimeout(() => setF("search")(search.value.trim()), 300); } });
   const filters = h("div", { class: "filters" }, h("label", {}, "جستجو", search),
     isMgr ? filterSelect("خوابگاه", US.dormitoryId, dorms.map((d) => ({ value: d.id, label: d.name })), setF("dormitoryId"), "همه‌ی خوابگاه‌ها") : null,
-    isMgr ? filterSelect("نقش", US.role, roles.map((r) => ({ value: r, label: t("role", r) })), setF("role"), "همه‌ی نقش‌ها") : null,
+    (isMgr || me.role === "SENIOR_ADMIN") ? filterSelect("نقش", US.role, (me.role === "SENIOR_ADMIN" ? ["SYSTEM_MANAGER","DORM_SUPERVISOR","ATTENDANT","SERVICE_STAFF","COUNSELING","HEALTH_LIAISON","FACILITIES","GENERAL_AFFAIRS","PSYCHOLOGIST"] : roles).map((r) => ({ value: r, label: t("role", r) })), setF("role"), "همه‌ی نقش‌ها") : null,
     isMgr ? filterSelect("نوع استخدام", US.employmentType, opts("employment"), setF("employmentType"), "همه") : null,
     h("button", { type: "button", class: "btn sm ghost", onclick: () => { Object.assign(US, { page: 1, role: "", dormitoryId: "", employmentType: "", search: "" }); reload(); } }, "پاک کردن فیلترها"));
-  box.append(card(isMgr ? "مدیریت کاربران" : "کاربران", filters, holder));
+  box.append(card(me.role === "SENIOR_ADMIN" ? "مدیریت مجوز پیامک کارکنان دانشگاه" : (isMgr ? "مدیریت کاربران" : "کاربران"), filters, holder));
   await draw();
 }
 
@@ -1087,6 +1117,7 @@ async function pResidentsOverview(box) {
       { h: "شماره دانشجویی", f: s => s.studentNumber || "—" },
       { h: "کد ملی", f: s => s.nationalId },
       { h: "ساختمان / اتاق", f: s => `${s.buildingName} / ${s.roomNumber}` },
+      { h: "ظرفیت اتاق", f: s => s.roomCapacity ?? "—" },
       { h: "تخت", f: s => s.bedLabel || (s.assignmentKind === "FLOOR" ? "کف‌خواب" : s.assignmentKind === "EXTRA" ? "مازاد" : "—") },
       { h: "وضعیت", f: s => tag(t("residency", s.status), s.status === "ON_LEAVE" ? "warn" : "ok") },
     ], rows, "دانشجوی ساکنی با این مشخصات و فیلتر انتخاب‌شده پیدا نشد.") : h("p", { class: "muted" }, "دانشجوی ساکنی با این مشخصات و فیلتر انتخاب‌شده پیدا نشد."));
@@ -1135,7 +1166,10 @@ async function pStudentDirectory(box) {
 }
 
 async function pStudents(box) {
-  const newStudentForm = formEl(studentFields(), "ثبت دانشجو", async (d) => { await api("POST", "/students", d); toast("دانشجو ثبت شد"); reload(); });
+  const newStudentForm = formEl(studentFields(), "ثبت دانشجو", async (d) => {
+    for (const key of ["phone", "guardianPhone"]) if (d[key] === "") delete d[key];
+    await api("POST", "/students", d); toast("دانشجو ثبت شد"); reload();
+  });
   const nationalIdInput = newStudentForm.elements.nationalId;
   if (nationalIdInput) nationalIdInput.addEventListener('blur', async () => {
     const nationalId = nationalIdInput.value.trim();
@@ -1146,10 +1180,8 @@ async function pStudents(box) {
       for (const key of ['firstName', 'lastName', 'studentNumber', 'phone', 'landline', 'major', 'degree', 'guardianPhone']) {
         const input = newStudentForm.elements[key];
         const value = ref[key];
-        // Ignore empty reference fields so they never erase supervisor input.
         if (input && value !== null && value !== undefined && String(value).trim() !== '') {
-          input.value = String(value).trim();
-          populated.push(key);
+          input.value = String(value).trim(); populated.push(key);
         }
       }
       toast(populated.length
@@ -1159,44 +1191,63 @@ async function pStudents(box) {
     } catch (e) { if (e.status === 404) toast('این کد ملی در فهرست بارگذاری‌شده پیدا نشد؛ اطلاعات را دستی وارد کنید.', 'warn'); else toast(e.message, 'err'); }
   });
   box.append(card("دانشجوی جدید", h("p", { class: "muted" }, "با واردکردن کد ملی، اطلاعات فهرست مرجع جستجو می‌شود. مشخصات را بررسی و در صورت نیاز اصلاح کنید؛ سپس ثبت نهایی را انجام دهید. جنسیت دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."), newStudentForm));
-  // دریافت خودکار همه صفحات؛ API در هر درخواست حداکثر ۱۰۰ دانشجو برمی‌گرداند.
-  const pageSize = 100;
-  let page = 1;
-  let list = await api("GET", `/students?page=${page}&limit=${pageSize}`);
-  const allStudents = Array.isArray(list.items) ? [...list.items] : [];
-  const totalStudents = Number.isFinite(Number(list.total)) ? Number(list.total) : null;
 
-  // اگر total در پاسخ موجود باشد، دقیقاً تا دریافت همه رکوردها ادامه می‌دهیم.
-  // در غیر این صورت، دریافت صفحات تا رسیدن به صفحه ناقص ادامه پیدا می‌کند.
-  while (
-    (totalStudents !== null && allStudents.length < totalStudents) ||
-    (totalStudents === null && list.items && list.items.length === pageSize)
-  ) {
-    page++;
-    list = await api("GET", `/students?page=${page}&limit=${pageSize}`);
-    const nextItems = Array.isArray(list.items) ? list.items : [];
-    if (nextItems.length === 0) break;
-    allStudents.push(...nextItems);
-  }
-
-  box.append(card("دانشجویان", h("p", { class: "muted" },
-    `تعداد دانشجویان: ${num(totalStudents !== null ? totalStudents : allStudents.length)} نفر`),
-    table([
-    { h: "نام", f: (s) => fullName(s) }, { h: "کد ملی", f: (s) => s.nationalId }, { h: "موبایل", f: (s) => s.phone || "—" },
-    { h: "مقطع", f: (s) => s.degree ? t("degree", s.degree) : "—" },
-    { h: "وضعیت", f: (s) => tag(t("residency", s.status), s.status === "RESIDENT" ? "ok" : s.status === "ON_LEAVE" ? "warn" : "") },
-    { h: "جایگاه", f: (s) => s.current ? `${s.current.room.building.name} / ${s.current.room.number}${s.current.bed ? " / تخت " + s.current.bed.label : ""} (${t("kind", s.current.kind)})` : "—" },
-    { h: "", f: (s) => {
-      const housed = ["RESIDENT", "ON_LEAVE"].includes(s.status);
-      return [
-        act("ویرایش", () => modal("ویرایش " + fullName(s), studentFields(s), "ذخیره", async (d) => { await api("PATCH", `/students/${s.id}`, d); toast("ذخیره شد"); reload(); })),
-        act(housed ? "جابجایی" : "اسکان", () => placeModal(s)),
-        housed ? act("تسویه", async () => { if (confirm("تسویه‌ی این دانشجو انجام شود؟")) { await api("POST", `/students/${s.id}/checkout`, {}); reload(); } }, "bad") : null,
-        s.status === "RESIDENT" ? act("مرخصی", async () => { await api("POST", `/students/${s.id}/leave`, {}); reload(); }, "warn") : null,
-        s.status === "ON_LEAVE" ? act("بازگشت", async () => { await api("POST", `/students/${s.id}/return`); reload(); }, "ok") : null,
-      ];
-    } },
-  ], allStudents)));
+  const housingFilter = h("select", { class: "input", style: "max-width:260px" },
+    ...[
+      ["ALL", "همه دانشجویان"], ["UNHOUSED", "اسکان‌نیافته"], ["BED", "ساکن در تخت"],
+      ["EXTRA", "مازاد"], ["FLOOR", "کف‌خواب"], ["ON_LEAVE", "مرخصی"], ["CHECKED_OUT", "تسویه‌شده"]
+    ].map(([value, label]) => h("option", { value }, label))
+  );
+  const results = h("div");
+  const count = h("p", { class: "muted" }, "در حال دریافت فهرست...");
+  const draw = (students, total) => {
+    count.textContent = `تعداد دانشجویان در این فیلتر: ${num(total)} نفر`;
+    results.replaceChildren(table([
+      { h: "نام", f: (s) => fullName(s) },
+      { h: "کد ملی", f: (s) => s.nationalId },
+      { h: "موبایل", f: (s) => s.phone || "—" },
+      { h: "مقطع", f: (s) => s.degree ? t("degree", s.degree) : "—" },
+      { h: "وضعیت", f: (s) => tag(t("residency", s.status), s.status === "RESIDENT" ? "ok" : s.status === "ON_LEAVE" ? "warn" : "") },
+      { h: "جایگاه", f: (s) => s.current ? `${s.current.room.building.name} / ${s.current.room.number}${s.current.bed ? " / تخت " + s.current.bed.label : ""} (${t("kind", s.current.kind)})` : "—" },
+      { h: "", f: (s) => {
+        const housed = ["RESIDENT", "ON_LEAVE"].includes(s.status);
+        return [
+          act("ویرایش", () => modal("ویرایش " + fullName(s), studentFields(s), "ذخیره", async (d) => {
+            for (const key of ["phone", "guardianPhone"]) if (d[key] === "") delete d[key];
+            await api("PATCH", `/students/${s.id}`, d); toast("ذخیره شد"); reload();
+          })),
+          act(housed ? "جابجایی" : "اسکان", () => placeModal(s)),
+          housed ? act("تسویه", async () => { if (confirm("تسویه‌ی این دانشجو انجام شود؟")) { await api("POST", `/students/${s.id}/checkout`, {}); reload(); } }, "bad") : null,
+          s.status === "RESIDENT" ? act("مرخصی", async () => { await api("POST", `/students/${s.id}/leave`, {}); reload(); }, "warn") : null,
+          s.status === "ON_LEAVE" ? act("بازگشت", async () => { await api("POST", `/students/${s.id}/return`); reload(); }, "ok") : null,
+        ];
+      } },
+    ], students, "دانشجویی با این فیلتر پیدا نشد."));
+  };
+  const load = async () => {
+    count.textContent = "در حال دریافت فهرست...";
+    results.replaceChildren();
+    try {
+      const pageSize = 100;
+      let page = 1;
+      let response = await api("GET", `/students?page=${page}&limit=${pageSize}&housingFilter=${encodeURIComponent(housingFilter.value)}`);
+      const students = Array.isArray(response.items) ? [...response.items] : [];
+      const total = Number(response.total) || 0;
+      while (students.length < total) {
+        page++;
+        response = await api("GET", `/students?page=${page}&limit=${pageSize}&housingFilter=${encodeURIComponent(housingFilter.value)}`);
+        const next = Array.isArray(response.items) ? response.items : [];
+        if (!next.length) break;
+        students.push(...next);
+      }
+      draw(students, total);
+    } catch (e) { count.textContent = "دریافت فهرست ناموفق بود."; results.replaceChildren(h("p", { class: "error" }, e.message)); }
+  };
+  housingFilter.addEventListener("change", load);
+  box.append(card("دانشجویان",
+    h("div", { class: "row", style: "align-items:center;flex-wrap:wrap" }, h("label", {}, "فیلتر وضعیت اسکان:"), housingFilter),
+    count, results));
+  await load();
 }
 
 async function pAttendance(box) {
@@ -2988,7 +3039,7 @@ async function pSmsSettings(box) {
 
 const MENUS = {
   SUPER_ADMIN: [DASH, ["unis", "دانشگاه‌ها و مدیران ارشد", pUnis], ["sys", "وضعیت سیستم", pSystem], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections]],
-  SENIOR_ADMIN: [DASH, ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["studentdir", "بارگذاری اطلاعات دانشجویان", pStudentDirectory], ["users", "مدیران سیستم", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates], ["smscfg", "تنظیمات پیامک", pSmsSettings]],
+  SENIOR_ADMIN: [DASH, ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["studentdir", "بارگذاری اطلاعات دانشجویان", pStudentDirectory], ["users", "مدیریت کاربران و مجوز پیامک", pUsers], ["council", "نماینده‌های شورای صنفی", pCouncil], ["fb", "نظرات دانشجویان", pFeedbackView], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["attview", "حضور و غیاب", pAttendView], ["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated], ["work", "کارکرد ماهانه", pWork], ["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشت", pHealthAlerts], ["mrs", "اتاق‌های نمونه", pModelSelections], ["leaves", "مرخصی‌ها", pLeaves], ["tpl", "قالب‌های پیام", pMsgTemplates], ["smscfg", "تنظیمات پیامک", pSmsSettings]],
   SYSTEM_MANAGER: [DASH,
     { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
     { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
@@ -3160,12 +3211,18 @@ async function render() {
   const menu = entries.flatMap((e) => (e.group ? e.items : [e])); // flat list of pages; groups only affect the sidebar
   if (!menu.find((m) => m[0] === current)) current = menu[0][0];
   const content = h("main");
+  const mobileBackdrop = h("div", { class: "mobile-nav-backdrop", onclick: () => { nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); } });
+  const nav = h("nav", { class: "app-nav" });
+  const toggleMobileNav = h("button", { type: "button", class: "mobile-nav-toggle btn ghost", onclick: () => { nav.classList.toggle("open"); mobileBackdrop.classList.toggle("open"); } }, "☰ منو");
   app.append(
     h("header", {}, h("div", { class: "brand" }, logo(36), h("h1", {}, "ماد"), h("span", { class: "who" }, "مدیریت اسکان دانشجویی" + (me.universityName ? " — " + me.universityName : ""))), statusBox,
-      h("span", { class: "who" }, `${fullName(me)} · ${t("role", me.role)}`), menuButton()),
+      h("span", { class: "who" }, `${fullName(me)} · ${t("role", me.role)}`), toggleMobileNav, menuButton()),
     h("div", { class: "shell" },
-      h("nav", {}, entries.flatMap((e) => {
-        const btn = ([id, title], sub, hidden) => h("button", { class: (id === current ? "on" : "") + (sub ? " sub" : "") + (hidden ? " hide" : ""), onclick: () => { current = id; render(); } }, title);
+      mobileBackdrop,
+      nav,
+      content));
+  nav.replaceChildren(...entries.flatMap((e) => {
+        const btn = ([id, title], sub, hidden) => h("button", { class: (id === current ? "on" : "") + (sub ? " sub" : "") + (hidden ? " hide" : ""), onclick: () => { current = id; nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); render(); } }, title);
         if (!e.group) return [btn(e, false)];
         const open = e.items.some((m) => m[0] === current) || (current === "dash" && ["SYSTEM_MANAGER", "DORM_SUPERVISOR"].includes(me.role) && e.group === "مدیریت شیفت و کارکرد"); // show shift tools by default for shift managers
         const subs = e.items.map((m) => btn(m, true, !open));
@@ -3178,8 +3235,7 @@ async function render() {
           if (willOpen) { head.setAttribute("aria-expanded", "true"); arrow.textContent = "▾"; subs.forEach((b) => b.classList.remove("hide")); }
         } }, e.group, arrow);
         return [head, ...subs];
-      })),
-      content));
+      }));
   rerender = async () => {
     content.innerHTML = "";
     const page = menu.find((m) => m[0] === current)[2];
