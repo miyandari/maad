@@ -174,12 +174,22 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
 .msgbox{width:100%;max-width:640px;min-height:110px}
 .sendinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
 .mobile-nav-toggle,.mobile-nav-backdrop{display:none}
+.mobile-account-area{display:none}
 @media(max-width:800px){
   .shell{flex-direction:column;padding:12px;gap:12px}
-  .app-nav{position:fixed;z-index:1002;top:0;right:0;bottom:0;width:min(86vw,340px);max-width:340px;overflow-y:auto;border-radius:0 0 0 18px;transform:translateX(110%);transition:transform .22s ease;display:block;padding:14px;box-shadow:-12px 0 32px rgba(0,0,0,.2)}
+  header{position:relative;padding-left:66px}
+  .mobile-nav-toggle{position:absolute;left:12px;top:10px;z-index:6;min-width:42px;padding:7px 10px}
+  header .hm{display:none!important}
+  .app-nav{position:fixed;z-index:1002;top:0;right:0;bottom:0;width:min(86vw,340px);max-width:340px;height:100dvh;min-height:100vh;overflow-y:auto;overscroll-behavior:contain;border-radius:0 0 0 18px;transform:translateX(110%);transition:transform .22s ease;display:flex;flex-direction:column;padding:14px 14px calc(18px + env(safe-area-inset-bottom));box-shadow:-12px 0 32px rgba(0,0,0,.2)}
   .app-nav.open{transform:translateX(0)}
   .app-nav button{width:100%;text-align:right;white-space:normal;margin:2px 0}
   .app-nav button.sub{padding-right:22px}
+  .mobile-account-area{display:block;flex-shrink:0;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+  .mobile-account-user{padding:7px 10px 10px;margin-bottom:5px;color:var(--mut);font-size:12px;line-height:1.9}
+  .mobile-account-area button{display:block;width:100%;text-align:right;white-space:normal;margin:2px 0;padding:9px 12px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+  .mobile-account-area button:hover{background:rgba(100,120,150,.10)}
+  .mobile-account-area button.danger{color:var(--bad)}
+  .mobile-account-area hr{border:0;border-top:1px solid var(--line);margin:5px 6px}
   .mobile-nav-backdrop{display:block;position:fixed;inset:0;background:rgba(8,20,36,.48);z-index:1001;opacity:0;pointer-events:none;transition:opacity .2s}
   .mobile-nav-backdrop.open{opacity:1;pointer-events:auto}
   .mobile-nav-toggle{display:inline-flex!important;align-items:center;justify-content:center}
@@ -199,6 +209,51 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
   .frow .jdt .jd,.jd.jd-sm,.jd.jd-md{width:100%}
   .frow .jdt{display:flex;width:100%}
   .pick,.msgbox{max-width:100%}
+}
+
+/* اصلاح هدر موبایل؛ نمایش نام و نقش کاربر در کنار منو */
+@media (max-width: 800px) {
+  header {
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 12px 8px 58px !important;
+    gap: 8px;
+  }
+
+  header .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* فقط عنوان سازمان مخفی شود */
+  header .brand .who {
+    display: none !important;
+  }
+
+  /* نام و نقش کاربر دوباره نمایش داده شود */
+  header > .who {
+    display: block !important;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 42%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  header .mobile-nav-toggle {
+    position: absolute !important;
+    left: 8px !important;
+    right: auto !important;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0 !important;
+    z-index: 1004;
+  }
 }
 </style>
 </head>
@@ -258,6 +313,17 @@ function jalaliLabel(greg) {
   return faDigits(`${jy}/${pad2(jm)}/${pad2(jd)}`);
 }
 const weekdayName = (greg) => ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"][new Date(greg + "T00:00:00Z").getUTCDay()];
+function shiftDateParts(value) {
+  if (!value) return null;
+  const greg = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+  return { greg, label: `${weekdayName(greg)} - ${jalaliLabel(greg)}` };
+}
+function fmtShiftDateTime(value) {
+  const parts = shiftDateParts(value);
+  if (!parts) return "—";
+  const time = new Intl.DateTimeFormat("fa-IR", { timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date(value));
+  return `${parts.label}، ${time}`;
+}
 
 /** Jalali date field. Behaves like an input: `.value` is a Gregorian "YYYY-MM-DD" (or "") and a "change" event fires. */
 function jdate(initial = "", opts = {}) {
@@ -770,7 +836,7 @@ async function pDash(box) {
   }
   if (d && Array.isArray(d.upcomingShifts) && d.upcomingShifts.length) {
     box.append(card("شیفت‌های پیش‌رو", table([
-      { h: "شروع", f: (x) => fmt(x.startsAt) }, { h: "پایان", f: (x) => fmt(x.endsAt) }, { h: "نوع", f: (x) => t("shiftType", x.type) },
+      { h: "شروع", f: (x) => fmtShiftDateTime(x.startsAt) }, { h: "پایان", f: (x) => fmtShiftDateTime(x.endsAt) }, { h: "نوع", f: (x) => t("shiftType", x.type) },
     ], d.upcomingShifts)));
   }
 }
@@ -1022,13 +1088,19 @@ async function pStructure(box) {
       table([
         { h: "اتاق", f: (r) => r.number }, { h: "طبقه", f: (r) => r.floor ?? "—" },
         { h: "ظرفیت (تخت)", f: (r) => num(r.capacity) },
-        { h: "عملیات", f: (r) => act("ویرایش", () => modal("ویرایش اتاق " + r.number, [
-          { name: "number", label: "شماره اتاق", required: true, value: r.number },
-          { name: "floor", label: "طبقه", type: "number", value: r.floor ?? "" },
-          ...(r.type === "RESIDENTIAL" ? [{ name: "capacity", label: "ظرفیت (تخت)", type: "number", min: 0, max: 20, value: r.capacity }] : []),
-        ], "ذخیره تغییرات", async (d) => {
-          await api("PATCH", `/rooms/${r.id}`, d); toast("اطلاعات اتاق ویرایش شد"); reload();
-        })) },
+        { h: "عملیات", f: (r) => h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
+          act("ویرایش", () => modal("ویرایش اتاق " + r.number, [
+            { name: "number", label: "شماره اتاق", required: true, value: r.number },
+            { name: "floor", label: "طبقه", type: "number", value: r.floor ?? "" },
+            ...(r.type === "RESIDENTIAL" ? [{ name: "capacity", label: "ظرفیت (تخت)", type: "number", min: 0, max: 20, value: r.capacity }] : []),
+          ], "ذخیره تغییرات", async (d) => {
+            await api("PATCH", `/rooms/${r.id}`, d); toast("اطلاعات اتاق ویرایش شد"); reload();
+          })),
+          ...(Number(r.capacity) === 0 ? [act("حذف اتاق", async () => {
+            if (!confirm(`آیا از حذف اتاق «${r.number}» مطمئن هستید؟ فقط اتاق بدون ظرفیت و بدون سوابق وابسته حذف می‌شود.`)) return;
+            await api("DELETE", `/rooms/${r.id}`); toast("اتاق حذف شد"); reload();
+          }, "danger")] : []),
+        ) },
       ], rooms, "اتاقی تعریف نشده است."),
       h("h3", { style: "margin-top:16px" }, "ساخت دسته‌ای اتاق"),
       formEl([
@@ -2168,8 +2240,8 @@ async function pShifts(box) {
       result.innerHTML = "";
       result.append(h("p", {}, `${num(r.wouldCreate)} شیفت قابل ثبت — مجموع اضافه‌کاری: ${num(r.overtimeHoursTotal)} ساعت`, r.skipped.length ? ` — ${num(r.skipped.length)} روز رد می‌شود` : ""),
         table([
-          { h: "روز شروع", f: (x) => fmtDay(x.startsAt) }, { h: "متصدی", f: (x) => x.userName },
-          { h: "شروع", f: (x) => fmt(x.startsAt) }, { h: "پایان", f: (x) => fmt(x.endsAt) },
+          { h: "روز شروع", f: (x) => shiftDateParts(x.startsAt)?.label || "—" }, { h: "متصدی", f: (x) => x.userName },
+          { h: "شروع", f: (x) => fmtShiftDateTime(x.startsAt) }, { h: "پایان", f: (x) => fmtShiftDateTime(x.endsAt) },
           { h: "اضافه‌کاری", f: (x) => x.overtimeMinutes ? tag(num(x.overtimeMinutes / 60) + " ساعت", "warn") : "—" },
           { h: "وضعیت", f: (x) => x.skipped ? tag(REASON[x.skipped] || x.skipped, "bad") : tag("قابل ثبت", "ok") },
         ], r.shifts, ""));
@@ -2246,7 +2318,7 @@ async function pShifts(box) {
     shiftTableHost.append(table([
     { h: "متصدی", f: (x) => fullName(x.user) + (x.user?.isStudentWorker ? " (کار دانشجویی)" : "") },
     { h: "خوابگاه", f: (x) => dormName[x.dormitoryId] || (x.dormitoryId === me.dormitoryId ? "خوابگاه من" : "خوابگاه دیگر") },
-    { h: "شروع", f: (x) => fmt(x.startsAt) }, { h: "پایان", f: (x) => fmt(x.endsAt) },
+    { h: "شروع", f: (x) => fmtShiftDateTime(x.startsAt) }, { h: "پایان", f: (x) => fmtShiftDateTime(x.endsAt) },
     { h: "اضافه‌کاری", f: (x) => x.overtimeMinutes ? tag(num(x.overtimeMinutes / 60) + " ساعت", "warn") : "—" },
     { h: "نوع", f: (x) => tag(t("shiftType", x.type), x.type === "REGULAR" ? "" : "warn") },
     { h: "توضیح", f: (x) => x.note || "—" },
@@ -3077,8 +3149,12 @@ let current = "dash";
 // Fill these in with the real organisation details; empty values are simply not shown.
 const APP_INFO = {
   version: "1.1",
-  about: "«ماد» سامانه‌ی یکپارچه‌ی مدیریت اسکان دانشجویی است: تخصیص تخت، حضور و غیاب، شیفت و مرخصی کارکنان، گزارش‌های خوابگاه، تعمیرات و تجهیزات، بهداشت، مشاوره و پیام‌رسانی را در یک‌جا و با دسترسی متناسب با نقش هر کاربر انجام می‌دهد و در خوابگاه‌ها حتی بدون اینترنت هم قابل استفاده است.",
-  org: "", phone: "", email: "", address: "", hours: "",
+  about: "«ماد» سامانه‌ی یکپارچه‌ی مدیریت اسکان دانشجویی است.",
+  org: "معاونت فرهنگی و دانشجویی دانشگاه علوم پزشکی زنجان - مدیریت دانشجویی ",
+  phone: "024-33017206",
+  email: "mahmia.developer@gmail.com",
+  address: "پردیس دانشگاه علوم پزشکی زنجان - معاونت فرهنگی و دانشجویی",
+  hours: "۸ صبح تا ۱۳ ظهر",
 };
 const HELP = {
   SUPER_ADMIN: [["دانشگاه‌ها", "از «دانشگاه‌ها و مدیران ارشد» دانشگاه را تعریف کنید و برایش مدیر ارشد بسازید (نام کاربری = کد ملی)."], ["وضعیت سیستم", "سلامت دیتابیس، مصرف حافظه و صف پیامک را در «وضعیت سیستم» ببینید."], ["بهداشت", "نتیجه‌ی بررسی‌های بهداشت همه‌ی دانشگاه‌ها و موارد رفع‌نشده در «هشدارهای بهداشت» است."]],
@@ -3160,16 +3236,51 @@ function showChangelog() {
   nodes.push(h("p", { class: "muted", style: "margin-top:12px" }, "این فهرست تغییرات ثبت‌شده تا پیش از انتشار بعدی سامانه ماد را نشان می‌دهد. موارد جدید در به‌روزرسانی‌های بعدی به همین بخش اضافه خواهند شد."));
   showInfo("سوابق تغییرات نسخه‌های ماد", ...nodes);
 }
+
 function showContact() {
-  const rows = [["تلفن", APP_INFO.phone], ["ایمیل", APP_INFO.email], ["نشانی", APP_INFO.address], ["ساعات پاسخگویی", APP_INFO.hours]].filter(([, v]) => v);
-  showInfo("ارتباط با ما", rows.length ? table([{ h: "", f: (r) => r[0] }, { h: "", f: (r) => r[1] }], rows, "") : h("p", { class: "muted" }, "اطلاعات تماس هنوز در برنامه ثبت نشده است. لطفاً با مدیر مربوطه یا مدیر سیستم تماس بگیرید."));
+  const rows = [
+    ["واحد پاسخگو", APP_INFO.org],
+    ["تلفن", APP_INFO.phone],
+    ["ایمیل", APP_INFO.email],
+    ["نشانی", APP_INFO.address],
+    ["ساعات پاسخگویی", APP_INFO.hours]
+  ].filter(([, v]) => v);
+
+  showInfo(
+    "ارتباط با ما",
+    rows.length
+      ? table(
+          [{ h: "", f: (r) => r[0] }, { h: "", f: (r) => r[1] }],
+          rows,
+          ""
+        )
+      : h("p", { class: "muted" }, "اطلاعات تماس ثبت نشده است.")
+  );
 }
+
 function menuButton() {
   const panel = h("div", { class: "hm-panel", style: "display:none" });
   const item = (label, fn, cls = "") => h("button", { type: "button", class: cls, onclick: () => { panel.style.display = "none"; fn(); } }, label);
   panel.append(...(me.role === "STUDENT" ? [] : [item("تغییر رمز عبور", changePassword)]), item("راهنمای استفاده", showHelp), item("سوابق تغییرات نسخه‌ها", showChangelog), item("درباره‌ی ما", showAbout), item("ارتباط با ما", showContact), h("hr"), item("خروج از حساب", logout, "danger"));
   const btn = h("button", { type: "button", class: "hm-btn", title: "منو", onclick: (e) => { e.stopPropagation(); const open = panel.style.display === "none"; document.querySelectorAll(".hm-panel").forEach((p) => (p.style.display = "none")); panel.style.display = open ? "block" : "none"; } }, svgIcon('<path d="M4 7h16M4 12h16M4 17h16"/>'));
   return h("div", { class: "hm" }, btn, panel);
+}
+
+function closeMobileNav() {
+  document.querySelector(".app-nav")?.classList.remove("open");
+  document.querySelector(".mobile-nav-backdrop")?.classList.remove("open");
+}
+function mobileAccountArea() {
+  const area = h("div", { class: "mobile-account-area" });
+  area.append(h("div", { class: "mobile-account-user" },
+    h("strong", {}, fullName(me)),
+    h("div", {}, t("role", me.role)),
+    me.universityName ? h("div", {}, me.universityName) : null
+  ));
+  const item = (label, fn, cls = "") => h("button", { type: "button", class: cls, onclick: () => { closeMobileNav(); fn(); } }, label);
+  if (me.role !== "STUDENT") area.append(item("تغییر رمز عبور", changePassword));
+  area.append(item("راهنمای استفاده", showHelp), item("سوابق تغییرات نسخه‌ها", showChangelog), item("درباره‌ی ما", showAbout), item("ارتباط با ما", showContact), h("hr"), item("خروج از حساب", logout, "danger"));
+  return area;
 }
 
 function changePassword() {
@@ -3213,7 +3324,7 @@ async function render() {
   const content = h("main");
   const mobileBackdrop = h("div", { class: "mobile-nav-backdrop", onclick: () => { nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); } });
   const nav = h("nav", { class: "app-nav" });
-  const toggleMobileNav = h("button", { type: "button", class: "mobile-nav-toggle btn ghost", onclick: () => { nav.classList.toggle("open"); mobileBackdrop.classList.toggle("open"); } }, "☰ منو");
+  const toggleMobileNav = h("button", { type: "button", class: "mobile-nav-toggle btn ghost", "aria-label": "باز کردن منو", onclick: () => { nav.classList.toggle("open"); mobileBackdrop.classList.toggle("open"); } }, "☰");
   app.append(
     h("header", {}, h("div", { class: "brand" }, logo(36), h("h1", {}, "ماد"), h("span", { class: "who" }, "مدیریت اسکان دانشجویی" + (me.universityName ? " — " + me.universityName : ""))), statusBox,
       h("span", { class: "who" }, `${fullName(me)} · ${t("role", me.role)}`), toggleMobileNav, menuButton()),
@@ -3236,6 +3347,7 @@ async function render() {
         } }, e.group, arrow);
         return [head, ...subs];
       }));
+  nav.append(mobileAccountArea());
   rerender = async () => {
     content.innerHTML = "";
     const page = menu.find((m) => m[0] === current)[2];

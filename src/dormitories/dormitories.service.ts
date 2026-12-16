@@ -258,6 +258,51 @@ export class DormitoriesService {
     return updated;
   }
 
+  async deleteRoom(actor: AuthUser, roomId: string) {
+    const { room, dormitory } = await this.roomScoped(actor, roomId);
+
+    if (room.capacity !== 0) {
+      throw new ConflictException('فقط اتاقی با ظرفیت صفر قابل حذف است.');
+    }
+
+    // Keep this check and deletion in one serializable transaction so a concurrent
+    // assignment cannot slip between validation and deletion.
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const [activeAssignments, allAssignments, maintenanceRequests, scores, selections] = await Promise.all([
+          tx.assignment.count({ where: { roomId, endedAt: null } }),
+          tx.assignment.count({ where: { roomId } }),
+          tx.maintenanceRequest.count({ where: { roomId } }),
+          tx.roomScore.count({ where: { roomId } }),
+          tx.modelRoomSelection.count({ where: { roomId } }),
+        ]);
+
+        if (activeAssignments > 0) {
+          throw new ConflictException('این اتاق دارای دانشجوی اسکان‌یافته است؛ ابتدا همه تخصیص‌های فعال را جابه‌جا یا خاتمه دهید.');
+        }
+        // Historical assignments and room-linked operational records must not be
+        // orphaned or silently deleted, even when the room is currently empty.
+        if (allAssignments > 0 || maintenanceRequests > 0 || scores > 0 || selections > 0) {
+          throw new ConflictException('برای حفظ سوابق، این اتاق قابل حذف نیست؛ سوابق اسکان، تعمیرات یا ارزیابی به آن وابسته است.');
+        }
+
+        await tx.room.delete({ where: { id: roomId } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2003' || e.code === 'P2034')) {
+        throw new ConflictException('به دلیل وجود وابستگی یا تغییر هم‌زمان اطلاعات، حذف اتاق انجام نشد. صفحه را تازه‌سازی و دوباره بررسی کنید.');
+      }
+      throw e;
+    }
+
+    await this.audit.log({
+      actor, action: 'room.delete', entity: 'Room', entityId: roomId,
+      universityId: dormitory.universityId,
+      meta: { buildingId: room.buildingId, number: room.number, type: room.type, capacity: room.capacity },
+    });
+    return { success: true, id: roomId };
+  }
+
   // ================= scoped lookups (tenant isolation) =================
   // Anything outside the caller's scope is reported as "not found" so ids of other tenants are never revealed.
 

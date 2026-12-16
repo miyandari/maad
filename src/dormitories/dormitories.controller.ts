@@ -82,4 +82,9 @@ export class DormitoriesController {
   updateRoom(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: UpdateRoomDto) {
     return this.svc.updateRoom(u, id, dto);
   }
+
+  @Delete('rooms/:id') @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
+  deleteRoom(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string) {
+    return this.svc.deleteRoom(u, id);
+  }
 }
