@@ -360,10 +360,9 @@ model Room {
   floor       Int?
   type        RoomType     @default(RESIDENTIAL)
   capacity    Int          @default(0)
+  archivedAt  DateTime?
   beds        Bed[]
   assignments Assignment[]
-
-  @@unique([buildingId, number])
 }
 
 model Bed {

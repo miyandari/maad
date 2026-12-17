@@ -104,10 +104,10 @@ export class DormitoriesService {
     const d = await this.dormitoryScoped(actor, id);
     const [buildings, rooms, beds] = await Promise.all([
       this.prisma.building.count({ where: { dormitoryId: id } }),
-      this.prisma.room.count({ where: { building: { dormitoryId: id } } }),
+      this.prisma.room.count({ where: { archivedAt: null, building: { dormitoryId: id } } }),
       this.prisma.room.aggregate({
         _sum: { capacity: true },
-        where: { type: RoomType.RESIDENTIAL, building: { dormitoryId: id } },
+        where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId: id } },
       }),
     ]);
     const defined = beds._sum.capacity ?? 0;
@@ -162,7 +162,8 @@ export class DormitoriesService {
   async listBuildings(actor: AuthUser, dormitoryId: string) {
     await this.dormitoryScoped(actor, dormitoryId);
     return this.prisma.building.findMany({
-      where: { dormitoryId }, orderBy: { name: 'asc' }, include: { _count: { select: { rooms: true } } },
+      where: { dormitoryId }, orderBy: { name: 'asc' },
+      include: { _count: { select: { rooms: { where: { archivedAt: null } } } } },
     });
   }
 
@@ -196,7 +197,7 @@ export class DormitoriesService {
 
     const numbers = Array.from({ length: dto.to - dto.from + 1 }, (_, i) => `${dto.prefix ?? ''}${dto.from + i}`);
     const clash = await this.prisma.room.findMany({
-      where: { buildingId, number: { in: numbers } }, select: { number: true },
+      where: { buildingId, archivedAt: null, number: { in: numbers } }, select: { number: true },
     });
     if (clash.length) {
       throw new ConflictException(`Room numbers already exist: ${clash.map((r) => r.number).join(', ')}`);
@@ -222,7 +223,7 @@ export class DormitoriesService {
   async listRooms(actor: AuthUser, buildingId: string) {
     await this.buildingScoped(actor, buildingId);
     return this.prisma.room.findMany({
-      where: { buildingId }, orderBy: [{ floor: 'asc' }, { number: 'asc' }],
+      where: { buildingId, archivedAt: null }, orderBy: [{ floor: 'asc' }, { number: 'asc' }],
       include: { beds: { orderBy: { label: 'asc' } } },
     });
   }
@@ -262,45 +263,32 @@ export class DormitoriesService {
     const { room, dormitory } = await this.roomScoped(actor, roomId);
 
     if (room.capacity !== 0) {
-      throw new ConflictException('فقط اتاقی با ظرفیت صفر قابل حذف است.');
+      throw new ConflictException('فقط اتاقی با ظرفیت صفر قابل بایگانی است.');
     }
 
-    // Keep this check and deletion in one serializable transaction so a concurrent
-    // assignment cannot slip between validation and deletion.
+    // Keep validation and archival in one serializable transaction.
+    // Historical assignments and room-linked records remain attached to this room.
     try {
       await this.prisma.$transaction(async (tx) => {
-        const [activeAssignments, allAssignments, maintenanceRequests, scores, selections] = await Promise.all([
-          tx.assignment.count({ where: { roomId, endedAt: null } }),
-          tx.assignment.count({ where: { roomId } }),
-          tx.maintenanceRequest.count({ where: { roomId } }),
-          tx.roomScore.count({ where: { roomId } }),
-          tx.modelRoomSelection.count({ where: { roomId } }),
-        ]);
-
+        const activeAssignments = await tx.assignment.count({ where: { roomId, endedAt: null } });
         if (activeAssignments > 0) {
           throw new ConflictException('این اتاق دارای دانشجوی اسکان‌یافته است؛ ابتدا همه تخصیص‌های فعال را جابه‌جا یا خاتمه دهید.');
         }
-        // Historical assignments and room-linked operational records must not be
-        // orphaned or silently deleted, even when the room is currently empty.
-        if (allAssignments > 0 || maintenanceRequests > 0 || scores > 0 || selections > 0) {
-          throw new ConflictException('برای حفظ سوابق، این اتاق قابل حذف نیست؛ سوابق اسکان، تعمیرات یا ارزیابی به آن وابسته است.');
-        }
-
-        await tx.room.delete({ where: { id: roomId } });
+        await tx.room.update({ where: { id: roomId }, data: { archivedAt: new Date() } });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2003' || e.code === 'P2034')) {
-        throw new ConflictException('به دلیل وجود وابستگی یا تغییر هم‌زمان اطلاعات، حذف اتاق انجام نشد. صفحه را تازه‌سازی و دوباره بررسی کنید.');
+      if (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2034' || e.code === 'P2002')) {
+        throw new ConflictException('به دلیل تغییر هم‌زمان اطلاعات، بایگانی اتاق انجام نشد. صفحه را تازه‌سازی و دوباره بررسی کنید.');
       }
       throw e;
     }
 
     await this.audit.log({
-      actor, action: 'room.delete', entity: 'Room', entityId: roomId,
+      actor, action: 'room.archive', entity: 'Room', entityId: roomId,
       universityId: dormitory.universityId,
-      meta: { buildingId: room.buildingId, number: room.number, type: room.type, capacity: room.capacity },
+      meta: { buildingId: room.buildingId, number: room.number, type: room.type, capacity: room.capacity, archivedAt: new Date().toISOString() },
     });
-    return { success: true, id: roomId };
+    return { success: true, id: roomId, archived: true };
   }
 
   // ================= scoped lookups (tenant isolation) =================
@@ -327,7 +315,7 @@ export class DormitoriesService {
   }
 
   private async roomScoped(actor: AuthUser, id: string) {
-    const room = await this.prisma.room.findUnique({ where: { id } });
+    const room = await this.prisma.room.findFirst({ where: { id, archivedAt: null } });
     if (!room) throw new NotFoundException('Room not found');
     const { dormitory } = await this.buildingScoped(actor, room.buildingId).catch(() => {
       throw new NotFoundException('Room not found');

@@ -35,7 +35,7 @@ export class ReportsService {
     if (!dorm || !inScope(actor, { universityId: dorm.universityId, dormitoryId: dorm.id })) throw new NotFoundException('Dormitory not found');
     const [rooms, active] = await Promise.all([
       this.prisma.room.findMany({
-        where: { type: RoomType.RESIDENTIAL, building: { dormitoryId } },
+        where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } },
         select: { id: true, number: true, capacity: true, buildingId: true, building: { select: { name: true } } },
       }),
       this.prisma.assignment.findMany({ where: { dormitoryId, endedAt: null }, select: { roomId: true, kind: true } }),
@@ -73,7 +73,7 @@ export class ReportsService {
     const dorms = await this.prisma.dormitory.findMany({ where: { universityId }, orderBy: { name: 'asc' } });
     const ids = dorms.map((d) => d.id);
     const [rooms, groups] = await Promise.all([
-      this.prisma.room.findMany({ where: { type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: ids } } }, select: { capacity: true, building: { select: { dormitoryId: true } } } }),
+      this.prisma.room.findMany({ where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: ids } } }, select: { capacity: true, building: { select: { dormitoryId: true } } } }),
       this.prisma.assignment.groupBy({ by: ['dormitoryId', 'kind'], where: { endedAt: null, dormitoryId: { in: ids } }, _count: { _all: true } }),
     ]);
     const cap = new Map<string, number>();

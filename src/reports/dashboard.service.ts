@@ -35,7 +35,7 @@ export class DashboardService {
   private async freeBedRooms(dormitoryIds: string[]) {
     if (!dormitoryIds.length) return [];
     const rooms = await this.prisma.room.findMany({
-      where: { type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: dormitoryIds } } },
+      where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: dormitoryIds } } },
       orderBy: [{ building: { dormitory: { name: 'asc' } } }, { building: { name: 'asc' } }, { number: 'asc' }],
       select: { id: true, number: true, capacity: true, building: { select: { name: true, dormitoryId: true, dormitory: { select: { name: true } } } },
         beds: { select: { id: true, label: true, assignments: { where: { endedAt: null }, select: { id: true } } } } },
@@ -60,7 +60,7 @@ export class DashboardService {
     const ids = dorms.map((d) => d.id);
     const [residents, beds, occupied, pendingLeaves, maintenance] = await Promise.all([
       this.prisma.assignment.count({ where: { endedAt: null, dormitoryId: { in: ids } } }),
-      this.prisma.room.aggregate({ _sum: { capacity: true }, where: { type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: ids } } } }),
+      this.prisma.room.aggregate({ _sum: { capacity: true }, where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: ids } } } }),
       this.prisma.assignment.count({ where: { endedAt: null, kind: AssignmentKind.BED, dormitoryId: { in: ids } } }),
       this.prisma.leaveRequest.count({
         where: { universityId, status: actor.role === Role.SYSTEM_MANAGER ? LeaveStatus.PENDING_MANAGER : { in: [LeaveStatus.PENDING_SUPERVISOR, LeaveStatus.PENDING_MANAGER] } },
@@ -84,7 +84,7 @@ export class DashboardService {
     const date = dateOnly(todayTehran());
     const [residents, beds, occupied, recorded, leaves, maintenance, referrals, onDuty, reports, checklists] = await Promise.all([
       this.prisma.assignment.count({ where: { endedAt: null, dormitoryId } }),
-      this.prisma.room.aggregate({ _sum: { capacity: true }, where: { type: RoomType.RESIDENTIAL, building: { dormitoryId } } }),
+      this.prisma.room.aggregate({ _sum: { capacity: true }, where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } } }),
       this.prisma.assignment.count({ where: { endedAt: null, kind: AssignmentKind.BED, dormitoryId } }),
       this.prisma.attendanceRecord.count({ where: { dormitoryId, date } }),
       this.prisma.leaveRequest.count({ where: { dormitoryId, status: LeaveStatus.PENDING_SUPERVISOR } }),

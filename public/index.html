@@ -1096,9 +1096,9 @@ async function pStructure(box) {
           ], "ذخیره تغییرات", async (d) => {
             await api("PATCH", `/rooms/${r.id}`, d); toast("اطلاعات اتاق ویرایش شد"); reload();
           })),
-          ...(Number(r.capacity) === 0 ? [act("حذف اتاق", async () => {
-            if (!confirm(`آیا از حذف اتاق «${r.number}» مطمئن هستید؟ فقط اتاق بدون ظرفیت و بدون سوابق وابسته حذف می‌شود.`)) return;
-            await api("DELETE", `/rooms/${r.id}`); toast("اتاق حذف شد"); reload();
+          ...(Number(r.capacity) === 0 ? [act("بایگانی اتاق", async () => {
+            if (!confirm(`آیا از بایگانی اتاق «${r.number}» مطمئن هستید؟ اتاق از فهرست‌های جاری خارج می‌شود، اما سوابق اسکان، تعمیرات و ارزیابی آن حفظ خواهد شد. شماره اتاق پس از بایگانی قابل استفاده مجدد است.`)) return;
+            await api("DELETE", `/rooms/${r.id}`); toast("اتاق بایگانی شد؛ سوابق آن حفظ شده است"); reload();
           }, "danger")] : []),
         ) },
       ], rooms, "اتاقی تعریف نشده است."),

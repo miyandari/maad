@@ -73,7 +73,7 @@ export class ModelRoomsService {
 
   private async roomsOf(dormitoryId: string) {
     const rooms = await this.prisma.room.findMany({
-      where: { type: RoomType.RESIDENTIAL, building: { dormitoryId } },
+      where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } },
       select: { id: true, number: true, floor: true, capacity: true, building: { select: { name: true } } },
     });
     return rooms.sort((a, b) => a.building.name.localeCompare(b.building.name, 'fa') || a.number.localeCompare(b.number, undefined, { numeric: true }));
@@ -130,7 +130,7 @@ export class ModelRoomsService {
     if (await this.prisma.modelRoomSelection.findUnique({ where: { dormitoryId_year: { dormitoryId, year } } })) {
       throw new ConflictException('The model room of this year is already announced; scores are locked');
     }
-    const room = await this.prisma.room.findFirst({ where: { id: dto.roomId, type: RoomType.RESIDENTIAL, building: { dormitoryId } }, select: { id: true } });
+    const room = await this.prisma.room.findFirst({ where: { id: dto.roomId, archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } }, select: { id: true } });
     if (!room) throw new NotFoundException('Room not found');
 
     const ids = dto.scores.map((s) => s.criterionId);
@@ -158,7 +158,7 @@ export class ModelRoomsService {
     const year = jalaliYear();
 
     const room = await this.prisma.room.findFirst({
-      where: { id: dto.roomId, type: RoomType.RESIDENTIAL, building: { dormitoryId } },
+      where: { id: dto.roomId, archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } },
       select: { id: true, number: true, building: { select: { name: true } } },
     });
     if (!room) throw new NotFoundException('Room not found');

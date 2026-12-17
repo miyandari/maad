@@ -661,7 +661,7 @@ export class StudentsService {
   }
 
   private async place(tx: Prisma.TransactionClient, actor: AuthUser, student: Student, dto: PlaceDto) {
-    const room = await tx.room.findUnique({ where: { id: dto.roomId }, include: { building: { include: { dormitory: true } } } });
+    const room = await tx.room.findFirst({ where: { id: dto.roomId, archivedAt: null }, include: { building: { include: { dormitory: true } } } });
     const dorm = room?.building.dormitory;
     if (!room || !dorm || dorm.universityId !== student.universityId || !inScope(actor, { universityId: dorm.universityId, dormitoryId: dorm.id })) {
       throw new NotFoundException('Room not found');
