@@ -22,16 +22,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // a resident student who signed in with an SMS code
       const st = await this.prisma.student.findUnique({
         where: { id: payload.sub },
-        include: { university: { select: { isActive: true } }, assignments: { where: { endedAt: null }, take: 1, select: { dormitoryId: true, roomId: true } } },
+        include: { university: { select: { isActive: true, subscriptionStatus: true } }, assignments: { where: { endedAt: null }, take: 1, select: { dormitoryId: true, roomId: true } } },
       });
-      if (!st || !st.university.isActive || (st.status !== 'RESIDENT' && st.status !== 'ON_LEAVE')) throw new UnauthorizedException();
+      if (!st || !st.university.isActive || st.university.subscriptionStatus !== 'FULL' || (st.status !== 'RESIDENT' && st.status !== 'ON_LEAVE')) throw new UnauthorizedException();
       return { id: st.id, role: Role.STUDENT, universityId: st.universityId, dormitoryId: st.assignments[0]?.dormitoryId ?? null, roomId: st.assignments[0]?.roomId ?? null };
     }
     const u = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { university: { select: { isActive: true } } },
+      include: { university: { select: { isActive: true, subscriptionStatus: true, trialEndsAt: true } } },
     });
-    if (!u || !u.isActive || (u.university && !u.university.isActive)) throw new UnauthorizedException();
+    if (!u || !u.isActive || (u.role !== Role.SUPER_ADMIN && u.university && (!u.university.isActive || u.university.subscriptionStatus === 'DISABLED' || (u.university.subscriptionStatus === 'TRIAL' && (!u.university.trialEndsAt || u.university.trialEndsAt <= new Date()))))) throw new UnauthorizedException();
     return {
       id: u.id, role: u.role, universityId: u.universityId, dormitoryId: u.dormitoryId,
       mustChangePassword: u.mustChangePassword, permissions: u.permissions,

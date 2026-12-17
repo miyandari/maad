@@ -248,6 +248,12 @@ enum SmsStatus {
   FAILED
 }
 
+enum UniversitySubscriptionStatus {
+  TRIAL
+  FULL
+  DISABLED
+}
+
 enum BatchStatus {
   SCHEDULED
   QUEUED
@@ -268,6 +274,11 @@ model University {
   code             String      @unique
   isActive         Boolean     @default(true)
   disabledFeatures String[]    @default([]) // e.g. "messaging", "counseling" (see FEATURES in code)
+  subscriptionStatus UniversitySubscriptionStatus @default(FULL)
+  trialStartedAt    DateTime?
+  trialEndsAt        DateTime?
+  upgradedAt         DateTime?
+  smsGatewaySetting  SmsGatewaySetting?
   createdAt        DateTime    @default(now())
   users            User[]
   dormitories      Dormitory[]
@@ -1156,6 +1167,8 @@ model MonthlyWorkTarget {
 // Global SMS gateway settings managed by the senior administrator.
 model SmsGatewaySetting {
   id              String   @id @default("global")
+  universityId    String?  @unique
+  university      University? @relation(fields: [universityId], references: [id], onDelete: Cascade)
   provider        String   @default("log")
   username        String?
   apiKeyEncrypted String?

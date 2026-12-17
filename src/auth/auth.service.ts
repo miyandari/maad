@@ -20,7 +20,7 @@ export class AuthService {
   async login(username: string, password: string) {
     const user = await this.prisma.user.findUnique({
       where: { username },
-      include: { university: { select: { isActive: true, name: true } } },
+      include: { university: { select: { isActive: true, name: true, subscriptionStatus: true, trialEndsAt: true } } },
     });
     const locked = !!user?.lockedUntil && user.lockedUntil > new Date();
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
@@ -31,7 +31,7 @@ export class AuthService {
         data: failed >= MAX_FAILED ? { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } : { failedLogins: failed },
       });
     }
-    if (!user || !ok || locked || !user.isActive || (user.university && !user.university.isActive)) {
+    if (!user || !ok || locked || !user.isActive || (user.role !== Role.SUPER_ADMIN && user.university && (!user.university.isActive || user.university.subscriptionStatus === 'DISABLED' || (user.university.subscriptionStatus === 'TRIAL' && (!user.university.trialEndsAt || user.university.trialEndsAt <= new Date()))))) {
       throw new UnauthorizedException('Invalid credentials, or the account is temporarily locked');
     }
     if (user.failedLogins > 0 || user.lockedUntil) {

@@ -13,6 +13,9 @@ export class UniversitiesController {
 
   @Post() create(@CurrentUser() u: AuthUser, @Body() dto: CreateUniversityDto) { return this.svc.create(u, dto); }
   @Get() list() { return this.svc.list(); }
+  @Patch(':id/subscription') setSubscription(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: { action: string }) {
+    return this.svc.setSubscription(u, id, String(body.action ?? ''));
+  }
   @Patch(':id/features') setFeatures(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFeaturesDto) {
     return this.svc.setFeatures(u, id, dto.disabledFeatures);
   }

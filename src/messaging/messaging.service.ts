@@ -14,7 +14,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AudienceDto, BoardQueryDto, CreateMessageTemplateDto, ListBatchesDto, ListInboxDto, SendMessageDto, UpdateMessageTemplateDto,
 } from './dto/messaging.dto';
-import { ISmsProvider, SMS_PROVIDER } from './sms/sms-provider';
 import { GENERAL_VARIABLES, SYSTEM_TEMPLATES, unknownVariables } from './system-templates';
 import { persianDate, render, smsParts } from './text';
 
@@ -54,7 +53,6 @@ export class MessagingService {
     private prisma: PrismaService,
     private audit: AuditService,
     config: ConfigService,
-    @Inject(SMS_PROVIDER) private provider: ISmsProvider,
   ) {
     this.costPerPart = Number(config.get('SMS_COST_PER_PART') ?? 0);
     try {
@@ -151,6 +149,10 @@ export class MessagingService {
   private async prepare(actor: AuthUser, dto: SendMessageDto) {
     if (!dto.inApp && !dto.sms) throw new BadRequestException('Choose at least one channel (inApp / sms)');
     if (dto.sms && !actor.permissions?.includes('sms.send')) throw new ForbiddenException('You need the sms.send permission to send SMS');
+    if (dto.sms) {
+      const university = await this.prisma.university.findUnique({ where: { id: requireUniversity(actor) }, select: { subscriptionStatus: true, trialEndsAt: true } });
+      if (!university || university.subscriptionStatus !== 'FULL') throw new ForbiddenException('ارسال پیامک فقط در اشتراک کامل دانشگاه فعال است.');
+    }
     let body = dto.body;
     if (dto.templateId) {
       const t = await this.prisma.messageTemplate.findFirst({ where: { id: dto.templateId, universityId: requireUniversity(actor), key: null } }); // automatic (system) templates are not for manual sending
@@ -195,7 +197,8 @@ export class MessagingService {
 
   async preview(actor: AuthUser, dto: SendMessageDto) {
     const p = await this.prepare(actor, dto);
-    const balance = dto.sms ? await this.provider.getBalance().catch(() => null) : null;
+    // University SMS balances are private to each university; never expose the platform gateway balance here.
+    const balance: number | null = null;
     const usage = dto.sms ? await this.dailyUsage(actor) : null;
     return {
       totalRecipients: p.rows.length,
@@ -227,12 +230,6 @@ export class MessagingService {
       const { limit, used } = await this.dailyUsage(actor);
       if (limit !== null && used + p.smsRecipients > limit) {
         throw new HttpException(`Daily SMS limit reached (${used}/${limit} used, this message needs ${p.smsRecipients})`, 429);
-      }
-      if (!dto.force && p.cost !== null) {
-        const balance = await this.provider.getBalance().catch(() => null);
-        if (balance !== null && balance < p.cost) {
-          throw new ConflictException({ code: 'INSUFFICIENT_SMS_CREDIT', message: 'SMS credit is lower than the estimated cost', balance, estimatedCost: p.cost });
-        }
       }
     }
 
@@ -322,8 +319,11 @@ export class MessagingService {
     return { ok: true };
   }
 
-  async balance() {
-    return { provider: this.provider.name, balance: await this.provider.getBalance() };
+  async balance(actor: AuthUser) {
+    const universityId = requireUniversity(actor);
+    const university = await this.prisma.university.findUnique({ where: { id: universityId }, select: { subscriptionStatus: true } });
+    const setting = await this.prisma.smsGatewaySetting.findUnique({ where: { universityId }, select: { enabled: true, provider: true } });
+    return { provider: setting?.provider ?? 'log', enabled: university?.subscriptionStatus === 'FULL' && !!setting?.enabled, balance: null };
   }
 
   // ======================= templates (managed by the senior admin) =======================

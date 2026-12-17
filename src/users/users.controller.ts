@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../common/auth-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -40,5 +40,11 @@ export class UsersController {
   @Patch(':id/active')
   setActive(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetActiveDto) {
     return this.svc.setActive(u, id, dto.isActive);
+  }
+
+  @Delete(':id')
+  @Roles(Role.SUPER_ADMIN)
+  removeSeniorAdmin(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.removeSeniorAdmin(u, id);
   }
 }

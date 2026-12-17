@@ -117,15 +117,16 @@ export class StudentsService {
     return { ...rest, housedInDormitoryId: assignments[0]?.dormitoryId ?? null };
   }
 
-  /** University-wide live housing roster for senior/system managers. */
+  /** Live housing roster: university-wide for managers, limited to the assigned dormitory for supervisors. */
   async residentsOverview(actor: AuthUser, rawQuery?: string) {
-    if (actor.role !== Role.SENIOR_ADMIN && actor.role !== Role.SYSTEM_MANAGER) {
+    if (actor.role !== Role.SENIOR_ADMIN && actor.role !== Role.SYSTEM_MANAGER && actor.role !== Role.DORM_SUPERVISOR) {
       throw new NotFoundException('Not found');
     }
     const universityId = requireUniversity(actor);
+    const dormitoryScope = actor.role === Role.DORM_SUPERVISOR ? requireDormitory(actor) : undefined;
     const q = rawQuery?.trim();
     const dormitories = await this.prisma.dormitory.findMany({
-      where: { universityId, isActive: true }, orderBy: { name: 'asc' },
+      where: { universityId, isActive: true, ...(dormitoryScope ? { id: dormitoryScope } : {}) }, orderBy: { name: 'asc' },
       select: { id: true, name: true, gender: true },
     });
     const dormitoryIds = dormitories.map(d => d.id);
@@ -497,9 +498,15 @@ export class StudentsService {
   }
 
   async exportResidents(actor: AuthUser, q?: string, dormitoryId?: string, format: 'csv' | 'xlsx' = 'csv') {
-    if (actor.role !== Role.SENIOR_ADMIN && actor.role !== Role.SYSTEM_MANAGER) throw new ForbiddenException();
+    if (actor.role !== Role.SENIOR_ADMIN && actor.role !== Role.SYSTEM_MANAGER && actor.role !== Role.DORM_SUPERVISOR) {
+      throw new ForbiddenException();
+    }
     const universityId = requireUniversity(actor);
-    const dormitories = await this.prisma.dormitory.findMany({ where: { universityId, isActive: true, ...(dormitoryId ? { id: dormitoryId } : {}) }, select: { id: true, name: true } });
+    const dormitoryScope = actor.role === Role.DORM_SUPERVISOR ? requireDormitory(actor) : dormitoryId;
+    const dormitories = await this.prisma.dormitory.findMany({
+      where: { universityId, isActive: true, ...(dormitoryScope ? { id: dormitoryScope } : {}) },
+      select: { id: true, name: true },
+    });
     const ids = dormitories.map(x => x.id);
     const term = q?.trim();
     const assignments = ids.length ? await this.prisma.assignment.findMany({

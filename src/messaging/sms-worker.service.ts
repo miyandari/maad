@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BatchStatus, Prisma, SmsStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ISmsProvider, SMS_PROVIDER } from './sms/sms-provider';
+import { SmsSettingsService } from './sms/sms-settings.service';
 
 const TICK_MS = 5_000;
 const MAX_ATTEMPTS = 3;
@@ -20,7 +21,7 @@ export class SmsWorker implements OnModuleInit, OnModuleDestroy {
   private busy = false;
   lastTickAt: Date | null = null;
 
-  constructor(private prisma: PrismaService, private config: ConfigService, @Inject(SMS_PROVIDER) private provider: ISmsProvider) {}
+  constructor(private prisma: PrismaService, private config: ConfigService, @Inject(SMS_PROVIDER) private provider: ISmsProvider, private smsSettings: SmsSettingsService) {}
 
   onModuleInit() {
     if (this.config.get('SMS_WORKER') === 'off') return;
@@ -74,16 +75,16 @@ export class SmsWorker implements OnModuleInit, OnModuleDestroy {
             FOR UPDATE OF r SKIP LOCKED)
       RETURNING "id"`);
     if (!claimed.length) return;
-    const rows = await this.prisma.messageRecipient.findMany({ where: { id: { in: claimed.map((c) => c.id) } } });
+    const rows = await this.prisma.messageRecipient.findMany({ where: { id: { in: claimed.map((c) => c.id) } }, include: { batch: { select: { universityId: true } } } });
     for (let i = 0; i < rows.length; i += CONCURRENCY) {
       await Promise.all(rows.slice(i, i + CONCURRENCY).map((r) => this.sendOne(r)));
     }
   }
 
-  private async sendOne(r: { id: string; phone: string | null; renderedBody: string; attempts: number }) {
+  private async sendOne(r: { id: string; phone: string | null; renderedBody: string; attempts: number; batch: { universityId: string } }) {
     try {
       if (!r.phone) throw new Error('NO_VALID_PHONE');
-      const { messageId } = await this.provider.send(r.phone, r.renderedBody);
+      const { messageId } = await this.smsSettings.sendForUniversity(r.batch.universityId, r.phone, r.renderedBody);
       await this.prisma.messageRecipient.update({
         where: { id: r.id },
         data: { smsStatus: SmsStatus.SENT, providerMessageId: messageId, sentAt: new Date(), lockedAt: null, error: null },

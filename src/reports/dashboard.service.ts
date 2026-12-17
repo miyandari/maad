@@ -47,11 +47,45 @@ export class DashboardService {
   }
 
   private async platform() {
-    const [universities, dormitories, users, students] = await Promise.all([
-      this.prisma.university.count(), this.prisma.dormitory.count(), this.prisma.user.count({ where: { isActive: true } }), this.prisma.student.count(),
+    const [
+      universities, activeUniversities, inactiveUniversities,
+      dormitories, activeDormitories, inactiveDormitories,
+      seniorAdmins, activeSeniorAdmins, inactiveSeniorAdmins,
+      systemManagers, otherStaff, activeUsers, students, residents,
+      beds, occupiedBeds, pendingLeaves, openMaintenance, healthIssuesOpen,
+    ] = await Promise.all([
+      this.prisma.university.count(),
+      this.prisma.university.count({ where: { isActive: true } }),
+      this.prisma.university.count({ where: { isActive: false } }),
+      this.prisma.dormitory.count(),
+      this.prisma.dormitory.count({ where: { isActive: true } }),
+      this.prisma.dormitory.count({ where: { isActive: false } }),
+      this.prisma.user.count({ where: { role: Role.SENIOR_ADMIN } }),
+      this.prisma.user.count({ where: { role: Role.SENIOR_ADMIN, isActive: true } }),
+      this.prisma.user.count({ where: { role: Role.SENIOR_ADMIN, isActive: false } }),
+      this.prisma.user.count({ where: { role: Role.SYSTEM_MANAGER } }),
+      this.prisma.user.count({ where: { role: { notIn: [Role.SUPER_ADMIN, Role.SENIOR_ADMIN, Role.SYSTEM_MANAGER, Role.STUDENT] } } }),
+      this.prisma.user.count({ where: { isActive: true } }),
+      this.prisma.student.count(),
+      this.prisma.assignment.count({ where: { endedAt: null } }),
+      this.prisma.room.aggregate({
+        _sum: { capacity: true },
+        where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitory: { isActive: true } } },
+      }),
+      this.prisma.assignment.count({ where: { endedAt: null, kind: AssignmentKind.BED } }),
+      this.prisma.leaveRequest.count({ where: { status: { in: [LeaveStatus.PENDING_SUPERVISOR, LeaveStatus.PENDING_MANAGER] } } }),
+      this.prisma.maintenanceRequest.count({ where: { status: { in: OPEN_MAINTENANCE } } }),
+      this.prisma.healthResult.count({ where: { followStatus: { in: OPEN_HEALTH } } }),
     ]);
-    const healthIssuesOpen = await this.prisma.healthResult.count({ where: { followStatus: { in: OPEN_HEALTH } } });
-    return { universities, dormitories, activeUsers: users, students, healthIssuesOpen };
+    const definedBeds = beds._sum.capacity ?? 0;
+    return {
+      universities, activeUniversities, inactiveUniversities,
+      dormitories, activeDormitories, inactiveDormitories,
+      seniorAdmins, activeSeniorAdmins, inactiveSeniorAdmins,
+      systemManagers, otherStaff, activeUsers, students, residents,
+      definedBeds, occupiedBeds, freeBeds: definedBeds - occupiedBeds,
+      pendingLeaves, openMaintenance, healthIssuesOpen,
+    };
   }
 
   private async manager(actor: AuthUser) {

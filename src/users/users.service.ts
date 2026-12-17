@@ -251,6 +251,62 @@ export class UsersService {
     return user;
   }
 
+  /**
+   * A senior administrator can be physically deleted only when no operational
+   * records refer to the account. Otherwise the account is deactivated so history
+   * and audit trails remain intact.
+   */
+  async removeSeniorAdmin(actor: AuthUser, id: string) {
+    if (actor.role !== Role.SUPER_ADMIN) throw new ForbiddenException('Only the super admin can remove a senior admin');
+    const target = await this.manageableTarget(actor, id);
+    if (target.role !== Role.SENIOR_ADMIN) throw new NotFoundException('Senior admin not found');
+
+    const linked = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        _count: {
+          select: {
+            shifts: true,
+            presences: true,
+            leaveRequests: true,
+            dormReports: true,
+            referralsReported: true,
+            maintenanceRequests: true,
+            checklistReports: true,
+            missions: true,
+            messageRecipients: true,
+            healthInspections: true,
+            psychSchedules: true,
+          },
+        },
+      },
+    });
+    const history = linked?._count ?? {};
+    const hasHistory = Object.values(history).some((count) => Number(count) > 0);
+
+    if (hasHistory) {
+      const user = await this.prisma.user.update({
+        where: { id },
+        data: { isActive: false },
+        select: USER_SELECT,
+      });
+      await this.audit.log({
+        actor, action: 'user.deactivate', entity: 'User', entityId: id,
+        universityId: target.universityId,
+        meta: { reason: 'senior_admin_has_history', history },
+      });
+      return { deleted: false, deactivated: true, user };
+    }
+
+    await this.prisma.user.delete({ where: { id } });
+    await this.audit.log({
+      actor, action: 'user.delete', entity: 'User', entityId: id,
+      universityId: target.universityId,
+      meta: { username: target.username, role: target.role },
+    });
+    return { deleted: true, deactivated: false };
+  }
+
   // ---------- helpers ----------
 
   /** A caller may manage exactly the users whose role they are allowed to create, inside their own scope. */

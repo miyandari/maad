@@ -11,7 +11,7 @@ import { StudentsService } from './students.service';
 const uuid = new ParseUUIDPipe();
 const WRITERS = [Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR];
 const READERS = [Role.SENIOR_ADMIN, Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR, Role.ATTENDANT];
-const HOUSING_OVERVIEW_READERS = [Role.SENIOR_ADMIN, Role.SYSTEM_MANAGER];
+const HOUSING_OVERVIEW_READERS = [Role.SENIOR_ADMIN, Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR];
 
 @Controller()
 export class StudentsController {

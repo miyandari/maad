@@ -6,7 +6,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { toLatin } from '../common/national-id';
 import { normalizeMobile } from '../common/phone';
-import { ISmsProvider, SMS_PROVIDER } from '../messaging/sms/sms-provider';
+import { SmsSettingsService } from '../messaging/sms/sms-settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const CODE_TTL_MS = 5 * 60_000;
@@ -23,7 +23,7 @@ export class StudentAuthService {
     private jwt: JwtService,
     private config: ConfigService,
     private audit: AuditService,
-    @Inject(SMS_PROVIDER) private sms: ISmsProvider,
+    private smsSettings: SmsSettingsService,
   ) {}
 
   private hash(studentId: string, code: string) {
@@ -37,11 +37,11 @@ export class StudentAuthService {
         nationalId: toLatin(nationalId), status: { in: [ResidencyStatus.RESIDENT, ResidencyStatus.ON_LEAVE] },
         ...(universityCode ? { university: { code: universityCode } } : {}),
       },
-      include: { university: { select: { isActive: true, name: true } } },
+      include: { university: { select: { isActive: true, name: true, subscriptionStatus: true } } },
     });
     if (candidates.length > 1) throw new BadRequestException({ code: 'UNIVERSITY_REQUIRED', message: 'کد دانشگاه را هم وارد کنید.' });
     const st = candidates[0];
-    return st && st.university.isActive ? st : null;
+    return st && st.university.isActive && st.university.subscriptionStatus === 'FULL' ? st : null;
   }
 
   /** Always answers the same way, so nobody can find out which national IDs exist. */
@@ -57,14 +57,14 @@ export class StudentAuthService {
     await this.prisma.studentOtp.create({ data: { studentId: st.id, codeHash: this.hash(st.id, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
     try {
       // SMSLine uses ordinary SendSMS text messages (no template/pattern).
-      await this.sms.send(phone, `کد ورود شما به سامانه ماد: ${code}`);
+      await this.smsSettings.sendForUniversity(st.universityId, phone, `کد ورود شما به سامانه ماد: ${code}`);
     } catch (e) {
       await this.prisma.studentOtp.updateMany({ where: { studentId: st.id, consumedAt: null }, data: { consumedAt: new Date() } }).catch(() => undefined);
       this.logger.error(`SMS failed: ${(e as Error).message}`);
       throw new BadRequestException('ارسال پیامک ممکن نشد؛ کمی بعد دوباره تلاش کنید.');
     }
     // TEST MODE (SMS_PROVIDER=log): no real SMS is sent, so the code is printed in the server log
-    if (this.sms.name === 'log') this.logger.warn(`[TEST MODE] login code for national ID ${toLatin(nationalId)}: ${code}`);
+    // In explicit university log mode the OTP is written to the server log for local testing.
     const maskedPhone = phone.slice(0, 3) + '****' + phone.slice(-4);
     return { ok: true, sent: true, maskedPhone, message: `کد ورود به شماره ${maskedPhone} ارسال شد.` };
   }

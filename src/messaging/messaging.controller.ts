@@ -38,7 +38,7 @@ export class MessagingController {
   @Get('sms-balance') @Roles(...SENDERS)
   balance(@CurrentUser() u: AuthUser) {
     if (!u.permissions?.includes('sms.send')) throw new ForbiddenException('You need the sms.send permission');
-    return this.svc.balance();
+    return this.svc.balance(u);
   }
 
   // ---- templates ----
