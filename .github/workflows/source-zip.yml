@@ -1,0 +1,41 @@
+name: Build Source ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Remove environment secrets
+        run: |
+          find . -type f -name '.env*' \
+            ! -name '.env.example' \
+            ! -name '.env.production.example' \
+            -delete
+
+      - name: Create source ZIP
+        run: |
+          zip -qr maad-source.zip . \
+            -x ".git/*" "*/.git/*" \
+            -x "node_modules/*" "*/node_modules/*" \
+            -x "dist/*" "*/dist/*" \
+            -x "build/*" "*/build/*" \
+            -x "coverage/*" "*/coverage/*" \
+            -x "storage/*" "*/storage/*" \
+            -x "uploads/*" "*/uploads/*" \
+            -x "backups/*" "*/backups/*" \
+            -x "*.zip"
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: maad-source
+          path: maad-source.zip
+          retention-days: 7
