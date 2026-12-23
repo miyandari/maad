@@ -4,7 +4,7 @@ import { AuthUser } from '../common/auth-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { DecisionDto } from '../common/decision.dto';
-import { CheckInDto, CheckOutDto, ClosePresenceDto, ReplaceShiftDto, UpdateShiftDto, ResetShiftRangeDto, CreateHolidaysDto, CreateLeaveDto, CreateShiftDto, GenerateShiftsDto, ListHolidaysDto, ListLeavesDto, ListPresenceDto, ListShiftsDto, ShiftSettingsDto, ListShiftOperationsDto, DecideOvertimeDto, SetMonthlyTargetDto, ResolveShiftIncidentDto, ManualPresenceDto, CorrectPresenceDto } from './dto/staff.dto';
+import { CheckInDto, CheckOutDto, ClosePresenceDto, ReplaceShiftDto, ReplaceShiftSegmentDto, UpdateShiftDto, ResetShiftRangeDto, CreateHolidaysDto, CreateLeaveDto, CreateShiftDto, GenerateShiftsDto, ListHolidaysDto, ListLeavesDto, ListPresenceDto, ListShiftsDto, ShiftSettingsDto, ListShiftOperationsDto, DecideOvertimeDto, SetMonthlyTargetDto, ResolveShiftIncidentDto, ManualPresenceDto, CorrectPresenceDto } from './dto/staff.dto';
 import { LeavesService } from './leaves.service';
 import { PresenceService } from './presence.service';
 import { ShiftsService } from './shifts.service';
@@ -48,6 +48,9 @@ export class StaffController {
 
   @Post('shifts/reset-range') @HttpCode(200) @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
   resetShiftRange(@CurrentUser() u: AuthUser, @Body() dto: ResetShiftRangeDto) { return this.shifts.resetRange(u, dto); }
+
+  @Post('shifts/:id/replace-segment') @HttpCode(200) @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
+  replaceShiftSegment(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: ReplaceShiftSegmentDto) { return this.shifts.replaceSegment(u, id, dto); }
 
   @Post('shifts/:id/replace') @HttpCode(200) @Roles(Role.SYSTEM_MANAGER, Role.DORM_SUPERVISOR)
   replaceShift(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: ReplaceShiftDto) { return this.shifts.replace(u, id, dto); }

@@ -155,7 +155,7 @@ export class MessagingService {
     }
     let body = dto.body;
     if (dto.templateId) {
-      const t = await this.prisma.messageTemplate.findFirst({ where: { id: dto.templateId, universityId: requireUniversity(actor), key: null } }); // automatic (system) templates are not for manual sending
+      const t = await this.prisma.messageTemplate.findFirst({ where: { id: dto.templateId, universityId: requireUniversity(actor), key: null, isActive: true } }); // automatic (system) templates are not for manual sending
       if (!t) throw new NotFoundException('Template not found');
       body = t.body;
     }
@@ -349,7 +349,7 @@ export class MessagingService {
     const admin = actor.role === Role.SENIOR_ADMIN;
     if (admin) await this.ensureSystemTemplates(universityId, actor.id);
     return this.prisma.messageTemplate.findMany({
-      where: { universityId, ...(admin ? {} : { key: null }) },
+      where: { universityId, ...(admin ? {} : { key: null, isActive: true }) },
       orderBy: [{ key: 'asc' }, { name: 'asc' }],
     });
   }
@@ -362,7 +362,7 @@ export class MessagingService {
   async createTemplate(actor: AuthUser, dto: CreateMessageTemplateDto) {
     this.checkVariables(dto.body, GENERAL_VARIABLES.map((v) => v.key));
     try {
-      const t = await this.prisma.messageTemplate.create({ data: { name: dto.name.trim(), body: dto.body, universityId: requireUniversity(actor), createdById: actor.id } });
+      const t = await this.prisma.messageTemplate.create({ data: { name: dto.name.trim(), body: dto.body, category: dto.category?.trim() || 'GENERAL', universityId: requireUniversity(actor), createdById: actor.id } });
       await this.audit.log({ actor, action: 'message.template_create', entity: 'MessageTemplate', entityId: t.id, universityId: t.universityId });
       return t;
     } catch (e) {
@@ -379,7 +379,7 @@ export class MessagingService {
     const body = dto.body ?? t.body;
     this.checkVariables(body, sys ? sys.variables.map((v) => v.key) : GENERAL_VARIABLES.map((v) => v.key));
     try {
-      const upd = await this.prisma.messageTemplate.update({ where: { id }, data: { body, ...(dto.name && !t.key ? { name: dto.name.trim() } : {}) } });
+      const upd = await this.prisma.messageTemplate.update({ where: { id }, data: { body, ...(dto.name && !t.key ? { name: dto.name.trim() } : {}), ...(dto.isActive !== undefined && !t.key ? { isActive: dto.isActive } : {}), ...(dto.category && !t.key ? { category: dto.category.trim() } : {}) } });
       await this.audit.log({ actor, action: 'message.template_update', entity: 'MessageTemplate', entityId: id, universityId, meta: { key: t.key } });
       return upd;
     } catch (e) {

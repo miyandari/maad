@@ -103,7 +103,7 @@ export class AttendanceService {
     );
     await this.audit.log({
       actor, action: 'attendance.record', entity: 'Dormitory', entityId: dormitoryId, universityId: d.universityId,
-      meta: { date, count: dto.records.length, absent: dto.records.filter((r) => r.status === AttendanceStatus.ABSENT).length },
+      meta: { date, count: dto.records.length, absent: dto.records.filter((r) => ([AttendanceStatus.ABSENT, AttendanceStatus.ABSENT_EXCUSED, AttendanceStatus.ABSENT_UNEXCUSED] as AttendanceStatus[]).includes(r.status)).length },
     });
     return { date, saved: dto.records.length };
   }

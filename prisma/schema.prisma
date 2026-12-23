@@ -112,7 +112,10 @@ enum AssignmentEndReason {
 
 enum AttendanceStatus {
   PRESENT
+  SHIFT
   ABSENT
+  ABSENT_EXCUSED
+  ABSENT_UNEXCUSED
   ON_LEAVE
 }
 
@@ -338,6 +341,7 @@ model Dormitory {
   geofenceRadiusM     Int            @default(200) // radius (m) around lat/lng where staff may check in/out; 0 = no restriction
   attendanceQrVersion Int            @default(0) // increment to rotate the fixed attendance QR
   attendanceQrEnabled Boolean        @default(true)
+  allowConcurrentAttendants Boolean  @default(false) // allow two attendants to be scheduled in the same time window
   address             String?
   ownershipType       DormitoryType? // ملکی / استیجاری / خودگردان مشارکتی / خودگردان
   gender              Gender
@@ -815,6 +819,8 @@ model MessageTemplate {
   body         String
   /// set for templates used by automatic messages (e.g. LATE_GUARDIAN): the key is fixed, the text is editable by the senior admin
   key          String?
+  category     String   @default("GENERAL")
+  isActive     Boolean  @default(true)
   createdById  String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @default(now()) @updatedAt
@@ -1093,6 +1099,7 @@ model LateArrival {
   recordedById       String
   createdAt          DateTime  @default(now())
   guardianNotifiedAt DateTime? // set on every unexcused record counted in a guardian SMS
+  studentNotifiedAt  DateTime? // set on the second unexcused record in each cycle when student SMS is queued
 
   @@unique([studentId, date])
   @@index([dormitoryId, date])

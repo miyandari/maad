@@ -25,6 +25,14 @@ export class ReplaceShiftDto {
 }
 
 
+
+export class ReplaceShiftSegmentDto {
+  @IsUUID() userId: string;
+  @IsDateString() startsAt: string;
+  @IsDateString() endsAt: string;
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+}
+
 export class UpdateShiftDto {
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @IsDateString() startsAt?: string;

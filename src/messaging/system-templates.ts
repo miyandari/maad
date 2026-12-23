@@ -13,6 +13,26 @@ export const GENERAL_VARIABLES = [
 /** Templates the system itself sends (automatic messages). The text is editable; the key and the variables are fixed. */
 export const SYSTEM_TEMPLATES = [
   {
+    key: 'STUDENT_LOGIN_OTP',
+    name: 'کد ورود پیامکی دانشجو (خودکار)',
+    body: 'کد ورود شما به سامانه ماد: {{code}}',
+    variables: [
+      { key: 'code', label: 'کد یک‌بارمصرف ورود' },
+      { key: 'universityName', label: 'نام دانشگاه' },
+    ],
+  },
+  {
+    key: 'LATE_STUDENT',
+    name: 'پیامک تأخیر غیرموجه دانشجو (خودکار)',
+    body: 'دانشجوی گرامی {{studentName}}، دومین تأخیر غیرموجه شما در خوابگاه {{dormitoryName}} ثبت شده است. لطفاً ساعات مقرر ورود به خوابگاه را رعایت فرمایید. مدیریت خوابگاه',
+    variables: [
+      { key: 'studentName', label: 'نام و نام خانوادگی دانشجو' },
+      { key: 'dormitoryName', label: 'نام خوابگاه' },
+      { key: 'count', label: 'تعداد تأخیرهای غیرموجه در چرخه' },
+      { key: 'date', label: 'تاریخ امروز (شمسی)' },
+    ],
+  },
+  {
     key: 'LATE_GUARDIAN',
     name: 'پیامک تأخیر غیرموجه دانشجو به اولیا (خودکار)',
     body: 'اولیای محترم {{studentName}}، دانشجوی شما تاکنون {{count}} بار بدون عذر موجه با تأخیر وارد خوابگاه {{dormitoryName}} شده است. لطفاً در این‌باره با ایشان گفتگو فرمایید. مدیریت خوابگاه',

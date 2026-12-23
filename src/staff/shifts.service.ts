@@ -90,6 +90,16 @@ export class ShiftsService {
     return dorm;
   }
 
+  private async assertConcurrentPolicy(dormitoryId: string, from: Date, to: Date, excludeId?: string) {
+    const dorm = await this.prisma.dormitory.findUnique({ where: { id: dormitoryId }, select: { allowConcurrentAttendants: true } });
+    if (dorm?.allowConcurrentAttendants) return;
+    const overlap = await this.prisma.shift.findFirst({
+      where: { dormitoryId, cancelledAt: null, ...(excludeId ? { id: { not: excludeId } } : {}), startsAt: { lt: to }, endsAt: { gt: from } },
+      select: { id: true },
+    });
+    if (overlap) throw new ConflictException('این خوابگاه برای شیفت هم‌زمان دو متصدی تنظیم نشده است؛ ابتدا تنظیم خوابگاه را فعال کنید');
+  }
+
   private async conflicts(userIds: string[], from: Date, to: Date) {
     const [shifts, leaves] = await Promise.all([
       this.prisma.shift.findMany({ where: { userId: { in: userIds }, cancelledAt: null, startsAt: { lt: to }, endsAt: { gt: from } }, select: { userId: true, startsAt: true, endsAt: true } }),
@@ -137,6 +147,7 @@ export class ShiftsService {
     const c = await this.conflicts([user.id], start, end);
     if (c.shifts.length) throw new ConflictException('The attendant already has a shift in this period');
     if (c.leaves.length) throw new ConflictException('The attendant is on approved leave in this period');
+    await this.assertConcurrentPolicy(dorm.id, start, end);
 
     const shift = await this.prisma.shift.create({
       data: {
@@ -165,7 +176,14 @@ export class ShiftsService {
     const byId = new Map(users.map((u) => [u.id, u]));
     const rules = await this.rulesFor(dorm.universityId);
     const holidays = await this.holidaySet(dorm.universityId, dto.from, addDays(dto.to, 1));
-    const existing = await this.conflicts(ids, tehranAt(addDays(dto.from, -1), 0), tehranAt(addDays(dto.to, 3), 0));
+    const rangeFrom = tehranAt(addDays(dto.from, -1), 0);
+    const rangeTo = tehranAt(addDays(dto.to, 3), 0);
+    const existing = await this.conflicts(ids, rangeFrom, rangeTo);
+    const dormPolicy = await this.prisma.dormitory.findUnique({ where: { id: dorm.id }, select: { allowConcurrentAttendants: true } });
+    const dormShifts = dormPolicy?.allowConcurrentAttendants ? [] : await this.prisma.shift.findMany({
+      where: { dormitoryId: dorm.id, cancelledAt: null, startsAt: { lt: rangeTo }, endsAt: { gt: rangeFrom } },
+      select: { startsAt: true, endsAt: true },
+    });
     const overlaps = (a: { startsAt: Date; endsAt: Date }, b: { startsAt: Date; endsAt: Date }) => a.startsAt < b.endsAt && a.endsAt > b.startsAt;
 
     const first = dto.firstIndex ?? 0;
@@ -175,6 +193,7 @@ export class ShiftsService {
       const std = this.standard(date, rules, holidays);
       const u = byId.get(userId)!;
       const reason = existing.shifts.some((s) => s.userId === userId && overlaps(s, std)) ? 'SHIFT_OVERLAP'
+        : dormShifts.some((s) => overlaps(s, std)) ? 'DORM_CONCURRENT_DISABLED'
         : existing.leaves.some((l) => l.requesterId === userId && overlaps({ startsAt: l.startsAt, endsAt: l.endsAt }, std)) ? 'ON_LEAVE' : null;
       return { date, userId, userName: `${u.firstName} ${u.lastName}`, ...std, skipped: reason };
     });
@@ -268,6 +287,48 @@ export class ShiftsService {
     return { ok: true, cancelled: result.count, from: dto.from, to: dto.to };
   }
 
+
+  /**
+   * Replace only a selected interval of a future shift. The original shift is cancelled
+   * and rebuilt as up to two original-worker segments plus one COVER segment, so each
+   * worker's planned hours remain independently reportable.
+   */
+  async replaceSegment(actor: AuthUser, id: string, dto: { userId: string; startsAt: string; endsAt: string; note?: string }) {
+    const shift = await this.prisma.shift.findUnique({ where: { id }, include: { dormitory: true, user: { select: { firstName: true, lastName: true } } } });
+    if (!shift || !inScope(actor, { universityId: shift.dormitory.universityId, dormitoryId: shift.dormitoryId })) throw new NotFoundException('Shift not found');
+    if (shift.cancelledAt || shift.startsAt <= new Date()) throw new ConflictException('فقط شیفت آینده و فعال قابل تقسیم است');
+    if (await this.prisma.staffPresence.count({ where: { shiftId: id } })) throw new ConflictException('برای این شیفت سابقه حضور ثبت شده است');
+    const from = new Date(dto.startsAt), to = new Date(dto.endsAt);
+    if (!(to > from) || from < shift.startsAt || to > shift.endsAt) throw new BadRequestException('بازه جایگزینی باید داخل بازه شیفت اصلی باشد');
+    if (shift.userId === dto.userId) throw new BadRequestException('جایگزین باید فرد دیگری باشد');
+    const replacement = await this.worker(actor, shift.dormitory, dto.userId);
+    await this.assertConcurrentPolicy(shift.dormitoryId, from, to, id);
+    const conflicts = await this.conflicts([replacement.id], from, to);
+    if (conflicts.shifts.some((x) => x.startsAt < to && x.endsAt > from)) throw new ConflictException('جایگزین در این بازه شیفت دیگری دارد');
+    if (conflicts.leaves.some((x) => x.startsAt < to && x.endsAt > from)) throw new ConflictException('جایگزین در این بازه مرخصی تأییدشده دارد');
+    const segments = [
+      ...(from > shift.startsAt ? [{ userId: shift.userId, startsAt: shift.startsAt, endsAt: from, type: shift.type, note: shift.note }] : []),
+      { userId: replacement.id, startsAt: from, endsAt: to, type: ShiftType.COVER, note: dto.note?.trim() || `جایگزین بخشی از شیفت ${shift.user.firstName} ${shift.user.lastName}` },
+      ...(to < shift.endsAt ? [{ userId: shift.userId, startsAt: to, endsAt: shift.endsAt, type: shift.type, note: shift.note }] : []),
+    ];
+    const overtimeStart = new Date(shift.endsAt.getTime() - shift.overtimeMinutes * 60_000);
+    const overtimeFor = (a: Date, b: Date) => Math.max(0, Math.floor((Math.min(b.getTime(), shift.endsAt.getTime()) - Math.max(a.getTime(), overtimeStart.getTime())) / 60_000));
+    const created = await this.prisma.$transaction(async (tx) => {
+      const cancelled = await tx.shift.updateMany({ where: { id, cancelledAt: null, startsAt: { gt: new Date() } }, data: { cancelledAt: new Date() } });
+      if (!cancelled.count) throw new ConflictException('شیفت هم‌زمان تغییر کرده است؛ صفحه را تازه‌سازی کنید');
+      const rows = [];
+      for (const seg of segments) {
+        rows.push(await tx.shift.create({ data: {
+          dormitoryId: shift.dormitoryId, userId: seg.userId, startsAt: seg.startsAt, endsAt: seg.endsAt,
+          overtimeMinutes: overtimeFor(seg.startsAt, seg.endsAt), type: seg.type, note: seg.note, createdById: actor.id,
+        } }));
+      }
+      return rows;
+    });
+    await this.audit.log({ actor, action: 'shift.replace_segment', entity: 'Shift', entityId: id, universityId: shift.dormitory.universityId, meta: { replacementUserId: replacement.id, startsAt: from.toISOString(), endsAt: to.toISOString(), createdShiftIds: created.map((x) => x.id) } });
+    return { cancelledShiftId: id, shifts: created };
+  }
+
   /**
    * Hands a shift (same hours, same overtime) to someone else — e.g. the attendant fell ill or took leave.
    * The old shift is cancelled and a COVER shift is created in one step; conflicts and approved leave of the new person are refused.
@@ -281,6 +342,7 @@ export class ShiftsService {
       throw new ConflictException('این شیفت شروع شده و حضور ثبت‌شده دارد؛ ابتدا حضور او را ببندید و برای ادامه‌ی شیفت، شیفت جدید با زمان دلخواه بسازید');
     }
     const user = await this.worker(actor, shift.dormitory, dto.userId);
+    await this.assertConcurrentPolicy(shift.dormitoryId, shift.startsAt, shift.endsAt, id);
     const c = await this.conflicts([user.id], shift.startsAt, shift.endsAt);
     if (c.shifts.length) throw new ConflictException('جایگزین در این بازه شیفت دیگری دارد');
     if (c.leaves.length) throw new ConflictException('جایگزین در این بازه مرخصی تأییدشده دارد');

@@ -11,12 +11,11 @@ export class DormReportsService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
   /**
-   * attendants see their own reports, the supervisor sees the whole dormitory,
-   * managers only see what a supervisor escalated to them ("important reports").
+   * The dorm logbook is shared by all current and future staff of the same dormitory.
+   * Supervisors and attendants see the complete history in their assigned dormitory.
    */
   scope(actor: AuthUser): Prisma.DormReportWhereInput {
-    if (actor.role === Role.ATTENDANT) return { authorId: actor.id };
-    if (actor.role === Role.DORM_SUPERVISOR) return { dormitoryId: requireDormitory(actor) };
+    if (actor.role === Role.ATTENDANT || actor.role === Role.DORM_SUPERVISOR) return { dormitoryId: requireDormitory(actor) };
     return { universityId: requireUniversity(actor), status: ReportStatus.ESCALATED };
   }
 

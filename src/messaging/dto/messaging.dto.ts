@@ -39,11 +39,14 @@ export class SendMessageDto {
 export class CreateMessageTemplateDto {
   @IsString() @IsNotEmpty() @MaxLength(100) name: string;
   @IsString() @IsNotEmpty() @MaxLength(1000) body: string;
+  @IsOptional() @IsString() @MaxLength(40) category?: string;
 }
 
 export class UpdateMessageTemplateDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(1000) body?: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsString() @MaxLength(40) category?: string;
 }
 
 export class ListBatchesDto extends PaginationDto {

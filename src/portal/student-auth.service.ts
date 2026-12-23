@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { toLatin } from '../common/national-id';
 import { normalizeMobile } from '../common/phone';
 import { SmsSettingsService } from '../messaging/sms/sms-settings.service';
+import { render } from '../messaging/text';
 import { PrismaService } from '../prisma/prisma.service';
 
 const CODE_TTL_MS = 5 * 60_000;
@@ -56,8 +57,10 @@ export class StudentAuthService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.studentOtp.create({ data: { studentId: st.id, codeHash: this.hash(st.id, code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
     try {
-      // SMSLine uses ordinary SendSMS text messages (no template/pattern).
-      await this.smsSettings.sendForUniversity(st.universityId, phone, `کد ورود شما به سامانه ماد: ${code}`);
+      // The university's senior admin can edit the OTP wording in the central message-template menu.
+      const tpl = await this.prisma.messageTemplate.findFirst({ where: { universityId: st.universityId, key: 'STUDENT_LOGIN_OTP', isActive: true }, select: { body: true } });
+      const body = render(tpl?.body ?? 'کد ورود شما به سامانه ماد: {{code}}', { code, universityName: st.university.name });
+      await this.smsSettings.sendForUniversity(st.universityId, phone, body);
     } catch (e) {
       await this.prisma.studentOtp.updateMany({ where: { studentId: st.id, consumedAt: null }, data: { consumedAt: new Date() } }).catch(() => undefined);
       this.logger.error(`SMS failed: ${(e as Error).message}`);

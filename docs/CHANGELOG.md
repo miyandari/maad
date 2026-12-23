@@ -40,3 +40,14 @@
 ## تغییرات بعد از v5
 
 هنوز release بعدی در این سند ثبت نشده است. هر انتشار جدید باید با تاریخ، نام بسته/تگ، قابلیت‌ها، migrationهای جدید، نتیجه‌ی build و تست، و وضعیت استقرار ثبت شود.
+
+
+## 2026-12-21 — Dormitory operations update (prepared locally; requires validation)
+
+- Shared dormitory logbook visibility for attendants and dormitory supervisors within their own dormitory.
+- Cyclic unexcused-late SMS flow: second record queues a student SMS; third queues a guardian SMS and closes the cycle.
+- Central message-template administration extended with categories and active/inactive state; added student OTP and late-arrival automatic templates.
+- Added attendance states for shift, excused absence and unexcused absence, with per-student short notes.
+- Added partial-shift replacement by splitting the original future shift into original-worker and cover segments.
+- Added per-dormitory concurrent-attendant shift setting.
+- Improved attendant late-arrival candidate list and mobile safe-area spacing.
