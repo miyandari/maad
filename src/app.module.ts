@@ -15,6 +15,9 @@ import { PasswordChangeGuard } from './common/guards/password-change.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { CounselingModule } from './counseling/counseling.module';
 import { DormReportsModule } from './dorm-reports/dorm-reports.module';
+import { GuestVisitsModule } from './guest-visits/guest-visits.module';
+import { HousingReferralsModule } from './housing-referrals/housing-referrals.module';
+import { DisciplineModule } from './discipline/discipline.module';
 import { DormitoriesModule } from './dormitories/dormitories.module';
 import { HealthModule } from './health/health.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
@@ -56,6 +59,9 @@ import { UsersModule } from './users/users.module';
     AttendanceModule,
     StaffModule,
     DormReportsModule,
+    GuestVisitsModule,
+    HousingReferralsModule,
+    DisciplineModule,
     CounselingModule,
     MaintenanceModule,
     HealthModule,

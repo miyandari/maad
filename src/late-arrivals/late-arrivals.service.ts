@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { BatchStatus, LateKind, Prisma, RecipientType, Role, SmsStatus } from '@prisma/client';
+import { BatchStatus, LateKind, Prisma, RecipientType, ResidencyStatus, Role, SmsStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/auth-user';
 import { addDays, dateOnly, dateStr, todayTehran } from '../common/dates';
@@ -31,6 +31,7 @@ export class LateArrivalsService {
   async create(actor: AuthUser, dto: CreateLateArrivalDto) {
     const a = await this.prisma.assignment.findFirst({ where: { studentId: dto.studentId, endedAt: null }, include: { student: true } });
     if (!a || !inScope(actor, { universityId: a.student.universityId, dormitoryId: a.dormitoryId })) throw new NotFoundException('این دانشجو ساکن خوابگاه شما نیست');
+    if (a.student.status === ResidencyStatus.ON_LEAVE) throw new ConflictException('دانشجو در مرخصی است و ثبت تأخیر برای او مجاز نیست');
 
     const today = todayTehran();
     const date = dto.date ?? today;
@@ -41,11 +42,46 @@ export class LateArrivalsService {
 
     let rec;
     try {
-      rec = await this.prisma.lateArrival.create({
-        data: {
-          universityId: a.student.universityId, dormitoryId: a.dormitoryId, studentId: a.studentId, date: dateOnly(date), arrivedAt,
-          kind: dto.kind, reason: dto.reason?.trim() || null, recordedById: actor.id,
-        },
+      rec = await this.prisma.$transaction(async (tx) => {
+        const day = dateOnly(date);
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${a.studentId}:${date}`}))::text AS lock`;
+        const currentAssignment = await tx.assignment.findFirst({ where: { studentId: a.studentId, dormitoryId: a.dormitoryId, endedAt: null }, select: { id: true } });
+        const currentStudent = await tx.student.findUnique({ where: { id: a.studentId }, select: { status: true } });
+        if (!currentAssignment) throw new ConflictException('اسکان دانشجو تغییر کرده است؛ فهرست را دوباره بارگذاری کنید');
+        if (currentStudent?.status === ResidencyStatus.ON_LEAVE) throw new ConflictException('دانشجو در مرخصی است و ثبت تأخیر برای او مجاز نیست');
+        const previous = await tx.attendanceRecord.findUnique({ where: { studentId_date: { studentId: a.studentId, date: day } } });
+        if (previous?.status === 'PRESENT') throw new ConflictException('حضور این دانشجو قبلاً ثبت شده است و امکان ثبت تأخیر وجود ندارد');
+        if (previous?.status === 'ON_LEAVE') throw new ConflictException('وضعیت مرخصی دانشجو باید حفظ شود و امکان ثبت تأخیر وجود ندارد');
+        const late = await tx.lateArrival.create({
+          data: {
+            universityId: a.student.universityId, dormitoryId: a.dormitoryId, studentId: a.studentId, date: day, arrivedAt,
+            kind: dto.kind, reason: dto.reason?.trim() || null, recordedById: actor.id,
+          },
+        });
+        if (!previous) {
+          const createdAttendance = await tx.attendanceRecord.create({
+            data: { studentId: a.studentId, dormitoryId: a.dormitoryId, date: day, status: 'PRESENT', note: null, recordedById: actor.id },
+          });
+          await tx.lateArrival.update({ where: { id: late.id }, data: { attendanceRecordCreated: true, attendanceUpdatedAt: createdAttendance.updatedAt } });
+        } else {
+          await tx.attendanceHistory.create({
+            data: {
+              studentId: a.studentId, dormitoryId: a.dormitoryId, date: day,
+              previousStatus: previous.status, newStatus: 'PRESENT',
+              previousNote: previous.note, newNote: previous.note, changedById: actor.id,
+            },
+          });
+          const updatedAttendance = await tx.attendanceRecord.update({
+            where: { id: previous.id },
+            data: { dormitoryId: a.dormitoryId, status: 'PRESENT', recordedById: actor.id },
+          });
+          await tx.lateArrival.update({ where: { id: late.id }, data: {
+            previousAttendanceStatus: previous.status, previousAttendanceNote: previous.note,
+            previousAttendanceRecordedById: previous.recordedById, previousAttendanceRecordedAt: previous.recordedAt,
+            attendanceRecordCreated: false, attendanceUpdatedAt: updatedAttendance.updatedAt,
+          } });
+        }
+        return late;
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('تأخیر این دانشجو برای این روز قبلاً ثبت شده است');
@@ -76,7 +112,7 @@ export class LateArrivalsService {
     // Serialize per-student cycle evaluation so two attendants saving at nearly the same
     // time cannot enqueue two student/guardian messages for the same cycle.
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${student.id}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${student.id}))::text AS lock`;
       const waiting = await tx.lateArrival.findMany({
         where: { studentId: student.id, kind: LateKind.UNEXCUSED, guardianNotifiedAt: null },
         orderBy: [{ createdAt: 'asc' }, { date: 'asc' }],
@@ -223,7 +259,36 @@ export class LateArrivalsService {
     if (actor.role === Role.ATTENDANT && (rec.recordedById !== actor.id || Date.now() - rec.createdAt.getTime() > 12 * 3_600_000)) {
       throw new ForbiddenException('متصدی فقط موارد ثبت‌شده‌ی خودش را تا ۱۲ ساعت بعد می‌تواند حذف کند');
     }
-    await this.prisma.lateArrival.delete({ where: { id } });
+    await this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${rec.studentId}))::text AS lock`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${rec.studentId}:${dateStr(rec.date)}`}))::text AS lock`;
+      const current = await tx.lateArrival.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Record not found');
+      if (current.guardianNotifiedAt || current.studentNotifiedAt) throw new ConflictException('برای این تأخیر پیامک ثبت شده و قابل حذف نیست');
+      if (actor.role === Role.ATTENDANT && (current.recordedById !== actor.id || Date.now() - current.createdAt.getTime() > 12 * 3_600_000)) {
+        throw new ForbiddenException('متصدی فقط موارد ثبت‌شده‌ی خودش را تا ۱۲ ساعت بعد می‌تواند حذف کند');
+      }
+      const attendance = await tx.attendanceRecord.findUnique({ where: { studentId_date: { studentId: current.studentId, date: dateOnly(dateStr(current.date)) } } });
+      const unchanged = !!attendance && current.attendanceUpdatedAt && attendance.updatedAt.getTime() === current.attendanceUpdatedAt.getTime() && attendance.status === 'PRESENT';
+      if (unchanged && attendance) {
+        if (current.attendanceRecordCreated) {
+          await tx.attendanceRecord.delete({ where: { id: attendance.id } });
+        } else if (current.previousAttendanceStatus) {
+          await tx.attendanceHistory.create({ data: {
+            studentId: current.studentId, dormitoryId: current.dormitoryId, date: attendance.date,
+            previousStatus: attendance.status, newStatus: current.previousAttendanceStatus,
+            previousNote: attendance.note, newNote: current.previousAttendanceNote,
+            changedById: actor.id,
+          } });
+          await tx.attendanceRecord.update({ where: { id: attendance.id }, data: {
+            status: current.previousAttendanceStatus, note: current.previousAttendanceNote,
+            recordedById: current.previousAttendanceRecordedById ?? attendance.recordedById,
+            recordedAt: current.previousAttendanceRecordedAt ?? attendance.recordedAt,
+          } });
+        }
+      }
+      await tx.lateArrival.delete({ where: { id } });
+    });
     await this.audit.log({ actor, action: 'late.delete', entity: 'LateArrival', entityId: id, universityId: rec.universityId, meta: { studentId: rec.studentId, kind: rec.kind } });
     return { ok: true };
   }

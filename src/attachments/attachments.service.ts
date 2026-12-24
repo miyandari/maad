@@ -24,6 +24,13 @@ export class AttachmentsService {
 
   /** Resolves who owns the entity and whether the caller may view / add to it. */
   private async access(actor: AuthUser, entity: AttachmentEntity, entityId: string) {
+    if (entity === AttachmentEntity.DISCIPLINE_REPORT) {
+      const r = await this.prisma.disciplineReport.findUnique({ where: { id: entityId } });
+      const allowed = r && inScope(actor, { universityId: r.universityId, dormitoryId: r.dormitoryId }) &&
+        ([Role.DORM_SUPERVISOR, Role.SYSTEM_MANAGER, Role.SENIOR_ADMIN] as Role[]).includes(actor.role);
+      if (!r || !allowed) throw new NotFoundException('Not found');
+      return { universityId: r.universityId, dormitoryId: r.dormitoryId, canWrite: actor.role === Role.DORM_SUPERVISOR };
+    }
     if (entity === AttachmentEntity.MAINTENANCE) {
       const r = await this.prisma.maintenanceRequest.findUnique({ where: { id: entityId } });
       if (actor.role === Role.STUDENT) {

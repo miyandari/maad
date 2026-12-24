@@ -31,4 +31,10 @@ export class AttendanceController {
   history(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Query() q: HistoryQueryDto) {
     return this.svc.studentHistory(u, id, q);
   }
+
+  @Get('students/:id/attendance/history')
+  @Roles(Role.SYSTEM_MANAGER, Role.SENIOR_ADMIN, Role.DORM_SUPERVISOR, Role.ATTENDANT)
+  changeHistory(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Query() q: HistoryQueryDto) {
+    return this.svc.studentChangeHistory(u, id, q);
+  }
 }

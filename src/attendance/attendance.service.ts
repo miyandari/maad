@@ -57,8 +57,8 @@ export class AttendanceService {
           kind: a.kind,
           residencyStatus: a.student.status,
           recorded: !!m,
-          // students on leave default to ON_LEAVE until a mark is recorded
-          status: m?.status ?? (a.student.status === ResidencyStatus.ON_LEAVE ? AttendanceStatus.ON_LEAVE : null),
+          // students on leave always remain ON_LEAVE, even if an old attendance mark exists
+          status: a.student.status === ResidencyStatus.ON_LEAVE ? AttendanceStatus.ON_LEAVE : (m?.status ?? null),
           note: m?.note ?? null,
         };
       })
@@ -91,16 +91,40 @@ export class AttendanceService {
     const ok = new Set(residents.map((r) => r.studentId));
     const unknown = ids.filter((i) => !ok.has(i));
     if (unknown.length) throw new BadRequestException(`Not residents of this dormitory: ${unknown.join(', ')}`);
+    const onLeave = await this.prisma.student.findMany({ where: { id: { in: ids }, status: ResidencyStatus.ON_LEAVE }, select: { id: true } });
+    const onLeaveIds = new Set(onLeave.map(s => s.id));
+    if (dto.records.some(r => onLeaveIds.has(r.studentId) && r.status !== AttendanceStatus.ON_LEAVE)) {
+      throw new BadRequestException('وضعیت دانشجویان در مرخصی باید حفظ شود');
+    }
 
-    await this.prisma.$transaction(
-      dto.records.map((r) =>
-        this.prisma.attendanceRecord.upsert({
-          where: { studentId_date: { studentId: r.studentId, date: dateOnly(date) } },
-          create: { studentId: r.studentId, dormitoryId, date: dateOnly(date), status: r.status, note: r.note, recordedById: actor.id },
-          update: { dormitoryId, status: r.status, note: r.note, recordedById: actor.id },
-        }),
-      ),
-    );
+    await this.prisma.$transaction(async (tx) => {
+      const day = dateOnly(date);
+      for (const studentId of [...ids].sort()) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${studentId}:${date}`}))::text AS lock`;
+      }
+      for (const r of dto.records) {
+        const previous = await tx.attendanceRecord.findUnique({ where: { studentId_date: { studentId: r.studentId, date: day } } });
+        if (!previous) {
+          await tx.attendanceRecord.create({
+            data: { studentId: r.studentId, dormitoryId, date: day, status: r.status, note: r.note, recordedById: actor.id },
+          });
+          continue;
+        }
+        if (previous.status !== r.status || (previous.note ?? null) !== (r.note ?? null)) {
+          await tx.attendanceHistory.create({
+            data: {
+              studentId: r.studentId, dormitoryId, date: day,
+              previousStatus: previous.status, newStatus: r.status,
+              previousNote: previous.note, newNote: r.note ?? null, changedById: actor.id,
+            },
+          });
+        }
+        await tx.attendanceRecord.update({
+          where: { id: previous.id },
+          data: { dormitoryId, status: r.status, note: r.note, recordedById: actor.id },
+        });
+      }
+    });
     await this.audit.log({
       actor, action: 'attendance.record', entity: 'Dormitory', entityId: dormitoryId, universityId: d.universityId,
       meta: { date, count: dto.records.length, absent: dto.records.filter((r) => ([AttendanceStatus.ABSENT, AttendanceStatus.ABSENT_EXCUSED, AttendanceStatus.ABSENT_UNEXCUSED] as AttendanceStatus[]).includes(r.status)).length },
@@ -118,4 +142,17 @@ export class AttendanceService {
       select: { date: true, status: true, note: true, dormitoryId: true, recordedAt: true },
     });
   }
+  async studentChangeHistory(actor: AuthUser, studentId: string, q: HistoryQueryDto) {
+    await this.students.getVisible(actor, studentId);
+    if (q.to < q.from) throw new BadRequestException('"to" must be >= "from"');
+    if (daysBetween(q.from, q.to) > 366) throw new BadRequestException('Range is limited to one year');
+    const rows = await this.prisma.attendanceHistory.findMany({
+      where: { studentId, date: { gte: dateOnly(q.from), lte: dateOnly(q.to) } },
+      orderBy: { changedAt: 'desc' },
+    });
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map(r => r.changedById))] } }, select: { id: true, firstName: true, lastName: true } });
+    const names = new Map(users.map(u => [u.id, `${u.firstName} ${u.lastName}`.trim()]));
+    return rows.map(r => ({ ...r, changedBy: names.get(r.changedById) ?? null }));
+  }
+
 }

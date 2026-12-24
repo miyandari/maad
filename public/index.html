@@ -461,6 +461,7 @@ const FA = {
   degree: { BACHELOR_CONTINUOUS: "کارشناسی پیوسته", BACHELOR_DISCONTINUOUS: "کارشناسی ناپیوسته", MASTER_DISCONTINUOUS: "کارشناسی ارشد ناپیوسته", DOCTORATE_GENERAL: "دکتری عمومی", PHD: "دکتری تخصصی (Ph.D)", BACHELOR: "کارشناسی (اطلاعات قبلی)", MASTER: "کارشناسی ارشد (اطلاعات قبلی)" },
   guardianRel: { FATHER: "پدر", MOTHER: "مادر" },
   emergencyRel: { FRIEND: "دوست", BROTHER: "برادر", SISTER: "خواهر", RELATIVE: "نزدیکان" },
+  disciplineType: { DISTURBANCE: "ایجاد مزاحمت", FIGHT: "درگیری", STAFF_DISRESPECT: "بی‌احترامی به کارکنان", PROPERTY_DAMAGE: "تخریب اموال", CURFEW_VIOLATION: "نقض مقررات رفت‌وآمد", SMOKING: "استعمال دخانیات", OTHER: "سایر" },
   reportCat: { FOOD_RECEIPT: "دریافت غذا", FOOD_DELIVERY: "تحویل اقلام غذایی", OFFICIAL_VISIT: "حضور مسئولین", UNEXPECTED_BEHAVIOR: "رفتار غیرمنتظره", OTHER: "سایر" },
   followStatus: { OPEN: "بدون اقدام", IN_PROGRESS: "در حال اقدام", RESOLVED: "رفع‌شده" },
   maintStatus: { PENDING_REP: "منتظر نماینده‌ی شورای صنفی", PENDING_SUPERVISOR: "منتظر تأیید سرپرست", SUBMITTED: "ثبت‌شده", APPROVED: "تأییدشده", REJECTED: "ردشده", IN_PROGRESS: "در حال اجرا", FIXED: "رفع‌شده (منتظر تأیید سرپرست)", CLOSED: "بسته‌شده" },
@@ -475,8 +476,7 @@ const FA = {
   shiftType: { REGULAR: "عادی", EXTRA: "فوق‌العاده", COVER: "جایگزین" },
   stat: {
     SUBMITTED: "ثبت‌شده", APPROVED: "تأییدشده", REJECTED: "ردشده", IN_PROGRESS: "در حال انجام", FIXED: "رفع‌شده (منتظر تأیید)", CLOSED: "بسته‌شده", RECEIVED: "دریافت‌شده", SCHEDULED: "زمان‌بندی‌شده",
-    disciplineReferralsToReview: "ارجاع‌های انضباطی در انتظار بررسی",
-    studentRequestsToDecide: "درخواست دانشجو برای تصمیم", openAssignedReferrals: "پرونده‌های باز من", sessionsThisWeek: "جلسه‌های این هفته", activePsychSchedules: "برنامه‌های فعال حضور روانشناس", assignedOpenRequests: "درخواست‌های ارجاعی باز", fixedWaitingSupervisor: "منتظر تأیید سرپرست",
+    studentRequestsToDecide: "درخواست دانشجو برای تصمیم", disciplineReferralsToReview: "ارجاع‌های انضباطی در انتظار بررسی", recentGuestIntroductions: "معرفی‌نامه‌های میهمان در ۷ روز اخیر", pendingHousingIntroductions: "معرفی دانشجوی در انتظار تعیین تخت", openAssignedReferrals: "پرونده‌های باز من", sessionsThisWeek: "جلسه‌های این هفته", activePsychSchedules: "برنامه‌های فعال حضور روانشناس", assignedOpenRequests: "درخواست‌های ارجاعی باز", fixedWaitingSupervisor: "منتظر تأیید سرپرست",
     healthIssuesOpen: "موارد بهداشتی بدون رفع", inspectionsThisWeek: "بررسی‌های این هفته", inspectionsWithIssuesThisWeek: "بررسی‌های دارای مورد (هفته)",
     dormitories: "خوابگاه‌ها", residents: "ساکنان", definedBeds: "تخت‌های تعریف‌شده", occupiedBeds: "تخت‌های پر", freeBeds: "تخت‌های خالی",
     pendingLeaves: "مرخصی در انتظار", leavesToDecide: "مرخصی برای تصمیم", openMaintenance: "تعمیرات باز", referralsToDecide: "ارجاع برای تصمیم",
@@ -826,6 +826,24 @@ async function pDash(box) {
       h("div", { class: "row", style: "justify-content:space-between" },
         h("b", { style: "color:var(--warn)" }, num(d.studentRequestsToDecide) + " درخواست دانشجو منتظر تأیید شماست"),
         act("بررسی", () => { current = "maint"; render(); }, "warn"))));
+  }
+  if (d && me.role === "DORM_SUPERVISOR" && d.pendingHousingIntroductions > 0) {
+    box.append(h("div", { class: "card", style: "border-color:var(--warn);background:#fffaf0" },
+      h("div", { class: "row", style: "justify-content:space-between" },
+        h("b", { style: "color:var(--warn)" }, "معرفی دانشجو: " + num(d.pendingHousingIntroductions) + " مورد در انتظار تعیین تخت"),
+        act("مشاهده معرفی‌ها", () => { current = "housingref"; render(); }, "warn"))));
+  }
+  if (d && me.role === "DORM_SUPERVISOR" && d.recentGuestIntroductions > 0) {
+    box.append(h("div", { class: "card", style: "border-color:var(--info);background:#f3f8ff" },
+      h("div", { class: "row", style: "justify-content:space-between" },
+        h("b", {}, "معرفی میهمان: " + num(d.recentGuestIntroductions) + " معرفی‌نامه در ۷ روز اخیر"),
+        act("مشاهده معرفی‌نامه‌ها", () => { current = "guests"; render(); }, "ghost"))));
+  }
+  if (d && me.role === "SYSTEM_MANAGER" && d.disciplineReferralsToReview > 0) {
+    box.append(h("div", { class: "card", style: "border-color:var(--bad);background:#fff5f4" },
+      h("div", { class: "row", style: "justify-content:space-between" },
+        h("b", { style: "color:var(--bad)" }, "ارجاع انضباطی: " + num(d.disciplineReferralsToReview) + " گزارش در انتظار بررسی شماست"),
+        act("مشاهده ارجاع‌های انضباطی", () => { current = "discipline"; render(); }, "bad"))));
   }
   box.append(card("داشبورد", h("div", { class: "grid" }, stats.map(([k, v]) => h("div", { class: "stat" }, h("b", {}, typeof v === "number" ? num(v) : v ?? "—"), h("span", {}, k))))));
   if (d && Array.isArray(d.freeBedRooms)) {
@@ -1610,6 +1628,15 @@ async function pAttendView(box) {
     area.append(table([
       { h: "ساختمان / اتاق", f: (i) => `${i.building} / ${i.room}` }, { h: "نام", f: (i) => fullName(i) },
       { h: "وضعیت", f: (i) => i.status ? tag(t("att", i.status), i.status === "PRESENT" ? "ok" : ["ABSENT","ABSENT_EXCUSED","ABSENT_UNEXCUSED"].includes(i.status) ? "bad" : "warn") : tag("ثبت‌نشده") },
+      { h: "تاریخچه", f: (i) => act("مشاهده تغییرات", async () => {
+        const day = dateIn.value || r.date;
+        const rows = await api("GET", `/students/${i.studentId}/attendance/history?from=${day}&to=${day}`);
+        showInfo("تاریخچه تغییر وضعیت — " + fullName(i), table([
+          { h: "وضعیت قبلی", f: x => x.previousStatus ? t("att", x.previousStatus) : "—" },
+          { h: "وضعیت جدید", f: x => t("att", x.newStatus) }, { h: "یادداشت قبلی", f: x => x.previousNote || "—" },
+          { h: "یادداشت جدید", f: x => x.newNote || "—" }, { h: "تغییردهنده", f: x => x.changedBy || "—" }, { h: "زمان", f: x => fmt(x.changedAt) },
+        ], rows, "تغییری برای این روز ثبت نشده است."));
+      }, "ghost") },
     ], r.items, "ساکنی ثبت نشده است."));
     const absent = await api("GET", `/reports/absent-students?dormitoryId=${sel.value}`);
     area.append(h("h3", { style: "margin-top:20px" }, "دانشجویان غایب بیش از دو هفته"), table([
@@ -1998,6 +2025,236 @@ async function pInbox(box) {
 }
 
 /* ---------- late arrival of residents (تأخیر در ورود): excused / unexcused; guardian SMS after 3 unexcused ---------- */
+function printGuestLetter(x) {
+  const w = window.open("", "_blank", "width=850,height=900");
+  if (!w) throw new Error("پنجره چاپ باز نشد؛ اجازه بازشدن پنجره جدید را در مرورگر فعال کنید.");
+  const esc = v => String(v ?? "—").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const visit = new Intl.DateTimeFormat("fa-IR", { dateStyle: "long", timeStyle: "short" }).format(new Date(x.visitAt));
+  const logo = "https://thumb.wikimedia.org/wikipedia/fa/thumb/9/93/Zums_logo.jpg/250px-Zums_logo.jpg?utm_source=fa.wikipedia.org&utm_campaign=parser&utm_content=thumbnail";
+  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>فرم معرفی نامه معرفی میهمان</title><style>
+    @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Tahoma,"B Nazanin",Arial,sans-serif;direction:rtl;line-height:1.55;color:#111;margin:0;font-size:11px}
+    .head{display:grid;grid-template-columns:92px 1fr 92px;align-items:center;border-bottom:1px solid #555;padding-bottom:9px}.logo{width:82px;height:82px;object-fit:contain;justify-self:start}.headtext{text-align:center;font-size:13px;font-weight:600;line-height:1.8}.date{text-align:left;font-size:10px;color:#444;align-self:start;padding-top:4px}
+    h1{text-align:center;font-size:15px;margin:17px 0 15px;font-weight:700}.to{text-align:right;margin:10px 0}.intro{margin:12px 0;text-align:justify}.details{border:1px solid #999;padding:10px 12px;margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.item{display:flex;gap:7px;align-items:baseline;border-bottom:1px solid #e1e1e1;padding:5px 2px;min-width:0}.item b{white-space:nowrap;font-weight:600}.item span{overflow-wrap:anywhere}.wide{grid-column:1/-1}.closing{margin-top:13px;text-align:justify}.sign{display:flex;justify-content:space-between;margin-top:45px;font-size:11px}.sign div{width:45%;text-align:center;line-height:2}.foot{margin-top:18px;border-top:1px solid #bbb;padding-top:5px;text-align:center;color:#555;font-size:9px}
+    @media print{body{font-size:10.5px}.head{break-inside:avoid}.details{break-inside:avoid}.sign{break-inside:avoid}}
+  </style></head><body>
+  <header class="head"><img class="logo" src="${logo}" alt="آرم دانشگاه علوم پزشکی زنجان"><div class="headtext">معاونت فرهنگی و دانشجویی<br>مدیریت دانشجویی</div><div class="date">تاریخ صدور: ${esc(new Date(x.issuedAt).toLocaleDateString("fa-IR"))}</div></header>
+  <h1>«فرم معرفی نامه معرفی میهمان»</h1>
+  <div class="to">سرپرست محترم خوابگاه ${esc(x.dormitoryName)}</div>
+  <p>با سلام و احترام،</p>
+  <p class="intro">بدین‌وسیله آقای/خانم <b>${esc(x.guestFirstName)} ${esc(x.guestLastName)}</b> به‌عنوان ${esc(x.relation === "FRIEND" ? "دوست" : "از بستگان درجه‌یک")} دانشجوی زیر جهت مراجعه به خوابگاه معرفی می‌گردد. خواهشمند است مطابق ضوابط و مقررات خوابگاه، همکاری لازم صورت پذیرد.</p>
+  <section class="details">
+    <div class="item"><b>نام و نام خانوادگی دانشجو:</b><span>${esc(fullName(x.student))}</span></div>
+    <div class="item"><b>شماره دانشجویی:</b><span>${esc(x.student?.studentNumber)}</span></div>
+    <div class="item"><b>نام و نام خانوادگی میهمان:</b><span>${esc(x.guestFirstName)} ${esc(x.guestLastName)}</span></div>
+    <div class="item"><b>نسبت با دانشجو:</b><span>${esc(x.relation === "FRIEND" ? "دوست" : "از بستگان درجه‌یک")}</span></div>
+    <div class="item"><b>کد ملی میهمان:</b><span>${esc(x.nationalId)}</span></div>
+    <div class="item"><b>شماره تماس میهمان:</b><span>${esc(x.phone)}</span></div>
+    <div class="item"><b>تاریخ و ساعت مراجعه:</b><span>${esc(visit)}</span></div>
+    <div class="item"><b>مدت حضور:</b><span>${esc(num(x.durationDays))} روز</span></div>
+    <div class="item wide"><b>توضیحات:</b><span>${esc(x.note)}</span></div>
+  </section>
+  <p class="closing">این معرفی‌نامه صرفاً جهت معرفی میهمان صادر شده و رعایت مقررات ورود و خروج و شئونات خوابگاه الزامی است.</p>
+  <div class="sign"><div>رئیس اداره خوابگاه‌ها<br><br>امضاء و مهر</div><div>سرپرست خوابگاه<br><br>جهت اطلاع</div></div>
+  <div class="foot">دانشگاه علوم پزشکی و خدمات بهداشتی درمانی زنجان</div>
+  <script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+async function pGuestVisits(box) {
+  const manager = me.role === "SYSTEM_MANAGER";
+  const holder = h("div");
+  const search = h("input", { type: "search", placeholder: "جستجوی دانشجو با نام یا کد ملی" });
+  const matches = h("div");
+  const findStudents = async () => {
+    const q = search.value.trim();
+    if (!q) { matches.replaceChildren(h("p", { class: "muted" }, "برای صدور معرفی‌نامه، نام یا کد ملی دانشجو را جستجو کنید.")); return; }
+    const r = await api("GET", `/students?limit=100&q=${encodeURIComponent(q)}`);
+    matches.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x) }, { h: "کد ملی", f: x => x.nationalId },
+      { h: "شماره دانشجویی", f: x => x.studentNumber || "—" },
+      { h: "اقدام", f: x => act("صدور معرفی‌نامه", () => modal("معرفی میهمان برای " + fullName(x), [
+        { name: "guestFirstName", label: "نام میهمان", required: true },
+        { name: "guestLastName", label: "نام خانوادگی میهمان", required: true },
+        { name: "relation", label: "نسبت با دانشجو", type: "select", required: true, options: [{ value: "FIRST_DEGREE_RELATIVE", label: "از بستگان درجه‌یک" }, { value: "FRIEND", label: "دوست" }] },
+        { name: "phone", label: "شماره تماس میهمان", ltr: true }, { name: "nationalId", label: "کد ملی میهمان", ltr: true },
+        { name: "visitAt", label: "تاریخ و ساعت مراجعه", type: "datetime-local", required: true },
+        { name: "durationDays", label: "مدت حضور (روز)", type: "number", required: true, value: "1" },
+        { name: "note", label: "توضیحات مدیر" },
+      ], "صدور معرفی‌نامه", async d => {
+        await api("POST", "/guest-visits", { ...d, studentId: x.id, visitAt: new Date(d.visitAt).toISOString(), durationDays: Number(d.durationDays) });
+        toast("معرفی‌نامه میهمان صادر شد"); await draw();
+      }), "ok") },
+    ], (r.items || []).filter(x => x.status === "RESIDENT"), "دانشجوی ساکن پیدا نشد."));
+  };
+  const draw = async () => {
+    const r = await api("GET", "/guest-visits?limit=100");
+    const items = r.items || [];
+    holder.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x.student) }, { h: "میهمان", f: x => `${x.guestFirstName} ${x.guestLastName}` },
+      { h: "نسبت", f: x => x.relation === "FRIEND" ? "دوست" : "بستگان درجه‌یک" },
+      { h: "زمان مراجعه", f: x => fmt(x.visitAt) }, { h: "مدت", f: x => num(x.durationDays) + " روز" },
+      { h: "تماس", f: x => x.phone || "—" }, { h: "خوابگاه", f: x => x.dormitoryName || "—" }, { h: "صادرکننده", f: x => x.issuedBy || "—" },
+      { h: "توضیحات", f: x => x.note || "—" }, { h: "معرفی‌نامه", f: x => act("مشاهده / چاپ", () => printGuestLetter(x), "ghost") },
+    ], items, "معرفی‌نامه‌ای ثبت نشده است."));
+  };
+  if (manager) box.append(card("صدور معرفی‌نامه میهمان", h("p", { class: "muted" }, "مدیر سیستم معرفی‌نامه را صادر می‌کند؛ سرپرست خوابگاه فقط آن را مشاهده می‌کند و امکان تأیید یا رد ندارد."),
+    h("div", { class: "row", style: "flex-wrap:wrap" }, search, act("جستجوی دانشجو", findStudents, "ghost")), matches));
+  box.append(card("معرفی‌نامه‌های صادرشده", holder));
+  await draw();
+}
+
+async function pHousingReferrals(box) {
+  const manager = me.role === "SYSTEM_MANAGER";
+  const holder = h("div");
+  const search = h("input", { type: "search", placeholder: "نام، کد ملی یا شماره دانشجویی" });
+  const matches = h("div");
+  const dorms = manager ? (await api("GET", "/dormitories?limit=100")).items.filter(d => d.isActive) : [];
+  const searchStudents = async () => {
+    const q = search.value.trim();
+    if (!q) { matches.replaceChildren(h("p", { class: "muted" }, "برای معرفی، مشخصات دانشجو را جستجو کنید.")); return; }
+    const r = await api("GET", `/students?limit=100&q=${encodeURIComponent(q)}`);
+    matches.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x) }, { h: "کد ملی", f: x => x.nationalId }, { h: "وضعیت", f: x => t("residency", x.status) },
+      { h: "اقدام", f: x => act("معرفی به خوابگاه", () => modal("معرفی " + fullName(x), [
+        { name: "dormitoryId", label: "خوابگاه مقصد", type: "select", required: true, options: dorms.map(d => ({ value: d.id, label: d.name })) },
+        { name: "kind", label: "نوع معرفی", type: "select", required: true, options: [{ value: "NEW_STUDENT", label: "دانشجوی جدیدالورود" }, { value: "TRANSFER", label: "متقاضی جابه‌جایی" }] },
+        { name: "note", label: "توضیحات" },
+      ], "ثبت معرفی", async d => {
+        await api("POST", "/housing-referrals", { ...d, studentId: x.id }); toast("دانشجو به سرپرست خوابگاه معرفی شد"); await draw();
+      }), "ok") },
+    ], r.items || [], "دانشجویی پیدا نشد."));
+  };
+  const assignReferral = async (r) => {
+    const rooms = await loadRooms();
+    const form = modal("تعیین تخت برای " + fullName(r.student), [
+      { name: "roomId", label: "اتاق", type: "select", required: true, options: rooms.map(x => ({ value: x.id, label: `${x.building} - اتاق ${x.number}` })) },
+      { name: "kind", label: "نوع جایگاه", type: "select", required: true, options: opts("kind") },
+      { name: "bedId", label: "تخت", type: "select", placeholder: "—", options: [] },
+      { name: "note", label: "توضیح جایگاه" },
+    ], "تکمیل اسکان", async d => {
+      await api("POST", `/housing-referrals/${r.id}/complete`, { roomId: d.roomId, kind: d.kind, ...(d.bedId ? { bedId: d.bedId } : {}), ...(d.note ? { note: d.note } : {}) });
+      toast("اسکان نهایی شد و دانشجو به فهرست ساکنان افزوده شد"); await draw();
+    });
+    const refresh = async () => {
+      const bed = form.elements.bedId; bed.replaceChildren(h("option", { value: "" }, "—"));
+      const roomId = form.elements.roomId.value;
+      if (form.elements.kind.value !== "BED" || !roomId) { bed.disabled = true; return; }
+      bed.disabled = false;
+      const res = await api("GET", `/rooms/${roomId}/residents`);
+      const used = new Set((res.residents || []).map(x => x.bed?.label).filter(Boolean));
+      const room = rooms.find(x => x.id === roomId);
+      const free = (room?.beds || []).filter(x => !used.has(x.label));
+      bed.append(...free.map(x => h("option", { value: x.id }, "تخت " + x.label)));
+      if (!free.length) bed.append(h("option", { value: "" }, "تخت خالی ندارد"));
+    };
+    form.elements.roomId.addEventListener("change", () => refresh().catch(e => toast(e.message, "err")));
+    form.elements.kind.addEventListener("change", () => refresh().catch(e => toast(e.message, "err")));
+    refresh();
+  };
+  const draw = async () => {
+    const rows = await api("GET", "/housing-referrals");
+    holder.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x.student) }, { h: "کد ملی", f: x => x.student?.nationalId || "—" },
+      { h: "شماره دانشجویی", f: x => x.student?.studentNumber || "—" }, { h: "رشته / مقطع", f: x => [x.student?.major, x.student?.degree ? t("degree", x.student.degree) : null].filter(Boolean).join(" / ") || "—" },
+      { h: "تلفن", f: x => x.student?.phone || "—" }, { h: "خوابگاه مقصد", f: x => x.dormitoryName || "—" },
+      { h: "نوع معرفی", f: x => x.kind === "TRANSFER" ? "جابه‌جایی" : "جدیدالورود" },
+      { h: "وضعیت", f: x => x.status === "PENDING" ? tag("در انتظار تعیین تخت", "warn") : x.status === "COMPLETED" ? tag("اسکان نهایی", "ok") : tag("لغوشده") },
+      { h: "تاریخ معرفی", f: x => fmt(x.createdAt) }, { h: "معرفی‌کننده", f: x => x.createdBy || "—" },
+      { h: "اقدام", f: x => !manager && x.status === "PENDING" ? act("تعیین تخت و تکمیل اسکان", () => assignReferral(x), "ok") : manager && x.status === "PENDING" ? act("لغو معرفی", async () => { if (confirm("این معرفی لغو شود؟")) { await api("POST", `/housing-referrals/${x.id}/cancel`, {}); await draw(); } }, "bad") : "—" },
+    ], rows, "معرفی در انتظاری وجود ندارد."));
+  };
+  if (manager) box.append(card("معرفی دانشجو به خوابگاه", h("p", { class: "muted" }, "اطلاعات دانشجوی جدید را مدیر سیستم ثبت می‌کند. سرپرست فقط پس از کنترل ظرفیت و تعیین تخت، اسکان را نهایی می‌کند."),
+    act("ثبت اطلاعات دانشجوی جدید و معرفی به خوابگاه", () => modal("ثبت دانشجو و معرفی به خوابگاه", [
+      { name: "nationalId", label: "کد ملی", required: true, ltr: true },
+      { name: "firstName", label: "نام", required: true }, { name: "lastName", label: "نام خانوادگی", required: true },
+      { name: "fatherName", label: "نام پدر" }, { name: "gender", label: "جنسیت", type: "select", required: true, options: [{ value: "MALE", label: "مرد" }, { value: "FEMALE", label: "زن" }] },
+      { name: "studentNumber", label: "شماره دانشجویی", ltr: true }, { name: "phone", label: "موبایل دانشجو", ltr: true },
+      { name: "landline", label: "تلفن ثابت", ltr: true },
+      { name: "degree", label: "مقطع", type: "select", placeholder: "—", options: degreeOptions }, { name: "major", label: "رشته" },
+      { name: "guardianRelation", label: "نسبت ولی", type: "select", placeholder: "—", options: opts("guardianRel") },
+      { name: "guardianPhone", label: "موبایل اولیا", ltr: true },
+      { name: "emergencyContactName", label: "نام رابط اضطراری" }, { name: "emergencyContactPhone", label: "شماره رابط اضطراری", ltr: true },
+      { name: "emergencyContactRelation", label: "نسبت رابط اضطراری", type: "select", placeholder: "—", options: opts("emergencyRel") },
+      { name: "dormitoryId", label: "خوابگاه مقصد", type: "select", required: true, options: dorms.map(d => ({ value: d.id, label: d.name })) },
+      { name: "note", label: "توضیحات معرفی" },
+    ], "ثبت و معرفی", async d => {
+      const targetDorm = dorms.find(x => x.id === d.dormitoryId);
+      if (!targetDorm || targetDorm.gender !== d.gender) throw new Error("جنسیت دانشجو با نوع خوابگاه مقصد مطابقت ندارد");
+      const studentData = { nationalId: d.nationalId, firstName: d.firstName, lastName: d.lastName, gender: d.gender,
+        ...(d.fatherName ? { fatherName: d.fatherName } : {}), ...(d.studentNumber ? { studentNumber: d.studentNumber } : {}),
+        ...(d.phone ? { phone: d.phone } : {}), ...(d.landline ? { landline: d.landline } : {}),
+        ...(d.guardianPhone ? { guardianPhone: d.guardianPhone } : {}), ...(d.guardianRelation ? { guardianRelation: d.guardianRelation } : {}),
+        ...(d.emergencyContactName ? { emergencyContactName: d.emergencyContactName } : {}), ...(d.emergencyContactPhone ? { emergencyContactPhone: d.emergencyContactPhone } : {}),
+        ...(d.emergencyContactRelation ? { emergencyContactRelation: d.emergencyContactRelation } : {}),
+        ...(d.degree ? { degree: d.degree } : {}), ...(d.major ? { major: d.major } : {}) };
+      const student = await api("POST", "/students", studentData);
+      try { await api("POST", "/housing-referrals", { studentId: student.id, dormitoryId: d.dormitoryId, kind: "NEW_STUDENT", ...(d.note ? { note: d.note } : {}) }); toast("اطلاعات دانشجو ثبت و به سرپرست معرفی شد"); }
+      catch (e) { toast("اطلاعات دانشجو ثبت شد، اما معرفی انجام نشد: " + e.message, "err"); }
+      await draw();
+    })),
+    h("div", { class: "row", style: "flex-wrap:wrap" }, search, act("جستجوی دانشجوی موجود", searchStudents, "ghost")), matches));
+  else box.append(card("معرفی‌شدگان در انتظار اسکان", h("p", { class: "muted" }, "این فهرست فقط برای مشاهده و تعیین تخت است. تا زمان تکمیل تخصیص، دانشجو ساکن نهایی محسوب نمی‌شود.")));
+  box.append(card("فهرست معرفی‌ها", holder));
+  await draw();
+}
+
+async function disciplineDetail(r, canUpload, canResolve) {
+  const [files] = await Promise.all([api("GET", `/attachments?entity=DISCIPLINE_REPORT&entityId=${r.id}`)]);
+  const overlay = h("div", { class: "overlay" }); const close = () => overlay.remove();
+  const fileIn = h("input", { type: "file", accept: "application/pdf,image/png,image/jpeg" });
+  const fileList = h("div");
+  const renderFiles = () => fileList.replaceChildren(...files.map(a => h("div", { class: "row", style: "justify-content:space-between" }, h("span", {}, a.filename), act("دریافت", () => downloadAttachment(a), "ghost"))));
+  renderFiles();
+  const children = [h("p", {}, r.description), h("p", { class: "muted" }, `ثبت‌کننده: ${r.reporter || "—"} · ${fmt(r.createdAt)} · تذکر دخانیات: ${num(r.smokingCount || 0)} مورد`),
+    r.committeeNote ? h("p", {}, h("b", {}, "توضیح ارجاع به کمیته: "), r.committeeNote) : null,
+    r.decision ? h("p", {}, h("b", {}, "نتیجه رسیدگی: "), r.decision) : null, fileList];
+  if (canUpload) children.push(h("div", { class: "row", style: "flex-wrap:wrap" }, fileIn, act("افزودن مدرک", async () => { if (!fileIn.files?.[0]) throw new Error("ابتدا فایل را انتخاب کنید"); await uploadFile("DISCIPLINE_REPORT", r.id, fileIn.files[0]); toast("مدرک پیوست شد"); fileIn.value = ""; const fresh = await api("GET", `/attachments?entity=DISCIPLINE_REPORT&entityId=${r.id}`); files.splice(0, files.length, ...fresh); renderFiles(); }, "ghost")));
+  if (canResolve && r.status !== "RESOLVED") children.push(act("ثبت نتیجه رسیدگی", () => modal("نتیجه رسیدگی انضباطی", [{ name: "decision", label: "نتیجه و تصمیم مدیر سیستم", type: "textarea", required: true }], "ثبت نتیجه", async d => { await api("PATCH", `/discipline-reports/${r.id}/resolve`, d); toast("نتیجه رسیدگی ثبت شد"); close(); reload(); }), "ok"));
+  overlay.append(h("div", { class: "modal", style: "max-width:760px" }, h("h3", {}, `${fullName(r.student)} — ${t("disciplineType", r.type)}`), ...children, h("button", { type: "button", class: "btn ghost", onclick: close }, "بستن")));
+  document.body.append(overlay);
+}
+
+async function pDiscipline(box) {
+  const manager = me.role === "SYSTEM_MANAGER";
+  const supervisor = me.role === "DORM_SUPERVISOR";
+  const holder = h("div");
+  const search = h("input", { type: "search", placeholder: "جستجوی دانشجو با نام یا کد ملی" });
+  const matches = h("div");
+  const findStudents = async () => {
+    const q = search.value.trim(); if (!q) { matches.replaceChildren(h("p", { class: "muted" }, "نام یا کد ملی را وارد کنید.")); return; }
+    const r = await api("GET", `/students?limit=100&q=${encodeURIComponent(q)}`);
+    matches.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x) }, { h: "کد ملی", f: x => x.nationalId },
+      { h: "ثبت گزارش", f: x => act("ثبت تذکر / گزارش", () => modal("گزارش انضباطی — " + fullName(x), [
+        { name: "type", label: "نوع تخلف", type: "select", required: true, options: [
+          ["DISTURBANCE", "ایجاد مزاحمت"], ["FIGHT", "درگیری"], ["STAFF_DISRESPECT", "بی‌احترامی به کارکنان"], ["PROPERTY_DAMAGE", "تخریب اموال"], ["CURFEW_VIOLATION", "نقض مقررات رفت‌وآمد"], ["SMOKING", "استعمال دخانیات"], ["OTHER", "سایر"],
+        ].map(([value, label]) => ({ value, label })) },
+        { name: "noticeType", label: "نوع تذکر", type: "select", required: true, options: [{ value: "VERBAL", label: "شفاهی" }, { value: "WRITTEN", label: "کتبی" }, { value: "FORMAL_REFERRAL", label: "ارجاع رسمی" }] },
+        { name: "description", label: "شرح کامل واقعه", type: "textarea", required: true },
+      ], "ثبت گزارش", async d => {
+        const created = await api("POST", "/discipline-reports", { ...d, studentId: x.id });
+        toast(created.managerAlertSent ? "گزارش ثبت شد؛ به‌دلیل دومین تذکر دخانیات، مدیر سیستم مطلع شد." : "گزارش انضباطی ثبت شد"); await draw();
+      }), "ok") },
+    ], (r.items || []).filter(x => x.status === "RESIDENT"), "دانشجوی ساکن پیدا نشد."));
+  };
+  const draw = async () => {
+    const rows = await api("GET", "/discipline-reports");
+    holder.replaceChildren(table([
+      { h: "دانشجو", f: x => fullName(x.student) }, { h: "خوابگاه", f: x => x.dormitoryName || "—" },
+      { h: "نوع تخلف", f: x => t("disciplineType", x.type) }, { h: "نوع تذکر", f: x => ({ VERBAL: "شفاهی", WRITTEN: "کتبی", FORMAL_REFERRAL: "ارجاع رسمی" })[x.noticeType] },
+      { h: "شرح", f: x => x.description }, { h: "تعداد تذکر دخانیات", f: x => num(x.smokingCount || 0) },
+      { h: "وضعیت", f: x => x.status === "RESOLVED" ? tag("مختومه", "ok") : x.committeeReferredAt ? tag("معرفی به کمیته", "warn") : (x.status === "REFERRED" || x.referredToManager) ? tag("ارجاع / اطلاع به مدیر", "warn") : tag("در جریان") },
+      { h: "ثبت‌کننده", f: x => x.reporter || "—" },
+      { h: "اقدام", f: x => [act("جزئیات و مدارک", () => disciplineDetail(x, supervisor, manager), "ghost"), supervisor && x.status === "OPEN" && !x.referredToManager ? act("ارجاع به مدیر سیستم", async () => { await api("POST", `/discipline-reports/${x.id}/refer`, {}); toast("به مدیر سیستم ارجاع شد"); await draw(); }, "warn") : null,
+        manager && x.status !== "RESOLVED" && !x.committeeReferredAt ? act("معرفی به کمیته انضباطی", () => modal("معرفی به کمیته انضباطی", [{ name: "note", label: "توضیح / مستندات ارجاع", type: "textarea" }], "ثبت معرفی", async d => { await api("POST", `/discipline-reports/${x.id}/committee`, d); toast("معرفی به کمیته انضباطی ثبت شد"); await draw(); }), "warn") : null] },
+    ], rows, "گزارش انضباطی ثبت نشده است."));
+  };
+  if (supervisor || manager) box.append(card("ثبت گزارش انضباطی و تذکر", h("p", { class: "muted" }, "شرح واقعه را کامل ثبت کنید و در صورت نیاز عکس یا مدرک را پس از ثبت گزارش پیوست کنید. با ثبت دومین تذکر استعمال دخانیات، مدیر سیستم به‌صورت خودکار پیام درون‌برنامه‌ای دریافت می‌کند."),
+    h("div", { class: "row", style: "flex-wrap:wrap" }, search, act("جستجوی دانشجو", findStudents, "ghost")), matches));
+  box.append(card("پرونده‌های انضباطی", holder));
+  await draw();
+}
+
 async function pLateArrivals(box) {
   const isMgr = me.role === "SYSTEM_MANAGER" || me.role === "SENIOR_ADMIN";
   const canRecord = me.role === "ATTENDANT" || me.role === "DORM_SUPERVISOR";
@@ -2026,32 +2283,48 @@ async function pLateArrivals(box) {
   };
 
   if (canRecord) {
-    const roster = await api("GET", `/dormitories/${me.dormitoryId}/attendance`);
-    const people = roster.items.filter((i) => i.status !== "PRESENT").map((i) => ({ value: i.studentId, label: `${i.building} / اتاق ${i.room} — ${i.firstName} ${i.lastName}` }));
+    const eligibleAttendance = new Set(["SHIFT", "ABSENT", "ABSENT_EXCUSED", "ABSENT_UNEXCUSED"]);
+    const people = [];
     const find = h("input", { type: "search", placeholder: "جستجوی نام یا اتاق" });
     const sel = h("select", { required: true });
-    const fill = () => {
-      const q = find.value.trim();
-      sel.replaceChildren(h("option", { value: "" }, "انتخاب دانشجو"), people.filter((o) => !q || o.label.includes(q)).slice(0, 300).map((o) => h("option", { value: o.value }, o.label)));
-    };
-    find.addEventListener("input", fill); fill();
     const candidateTable = h("div");
-    const drawCandidates = () => {
-      const q = find.value.trim();
-      const rows = people.filter((o) => !q || o.label.includes(q));
-      candidateTable.replaceChildren(table([
-        { h: "محل", f: (x) => x.label.split(" — ")[0] },
-        { h: "دانشجو", f: (x) => x.label.split(" — ").slice(1).join(" — ") },
-        { h: "", f: (x) => act("انتخاب", () => { sel.value = x.value; toast("دانشجو انتخاب شد"); }, "ghost") },
-      ], rows.map((x) => ({...x})), "دانشجوی مطابق جستجو پیدا نشد."));
-    };
-    find.addEventListener("input", drawCandidates); drawCandidates();
     const kind = h("select", {}, h("option", { value: "UNEXCUSED" }, "غیرموجه"), h("option", { value: "EXCUSED" }, "موجه"));
     const day = jdate(""); day.classList.add("jd-sm");
     const at = jdatetime("");
     const reason = h("input", { type: "text", maxlength: 300, placeholder: "علت (اختیاری)" });
+    const fill = () => {
+      const q = find.value.trim();
+      const selected = sel.value;
+      const filtered = people.filter(o => !q || o.label.includes(q));
+      sel.replaceChildren(h("option", { value: "" }, "انتخاب دانشجو"), filtered.map(o => h("option", { value: o.value }, o.label)));
+      if (selected && filtered.some(o => o.value === selected)) sel.value = selected;
+    };
+    const drawCandidates = () => {
+      const q = find.value.trim();
+      const rows = people.filter(o => !q || o.label.includes(q));
+      candidateTable.replaceChildren(table([
+        { h: "محل", f: x => x.label.split(" — ")[0] },
+        { h: "دانشجو", f: x => x.label.split(" — ").slice(1).join(" — ") },
+        { h: "", f: x => h("button", { type: "button", class: "btn sm ghost", onclick: () => {
+          if (![...sel.options].some(o => o.value === x.value)) sel.append(h("option", { value: x.value }, x.label));
+          sel.value = x.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          toast("دانشجو انتخاب شد");
+        } }, "انتخاب") },
+      ], rows, "دانشجوی واجد شرایطی با این جستجو پیدا نشد."));
+    };
+    const loadPeople = async () => {
+      const query = day.value ? `?date=${encodeURIComponent(day.value)}` : "";
+      const roster = await api("GET", `/dormitories/${me.dormitoryId}/attendance${query}`);
+      const eligible = roster.items.filter(i => i.status == null || eligibleAttendance.has(i.status));
+      people.splice(0, people.length, ...eligible.map(i => ({ value: i.studentId, label: `${i.building} / اتاق ${i.room} — ${i.firstName} ${i.lastName}` })));
+      sel.value = ""; fill(); drawCandidates();
+    };
+    find.addEventListener("input", () => { fill(); drawCandidates(); });
+    day.addEventListener("change", () => loadPeople().catch(e => toast(e.message, "err")));
+    await loadPeople();
     box.append(card("ثبت تأخیر در ورود",
-      h("p", { class: "muted" }, "اگر دانشجو دیر وارد خوابگاه شد، نوع تأخیر را مشخص کنید. موجه: مثلاً بیماری یا هماهنگ‌شده. غیرموجه: بدون هماهنگی. تأخیر غیرموجه برای هر دانشجو شمارش می‌شود و در تأخیر دوم پیامک به دانشجو و در تأخیر سوم پیامک به اولیا می‌رود و شمارنده صفر می‌شود."),
+      h("p", { class: "muted" }, "فهرست فقط شامل دانشجویان دارای وضعیت شیفت، غیبت (موجه یا غیرموجه) یا بدون رکورد حضور و غیاب در همان تاریخ است. دانشجوی حاضر یا در مرخصی در این فهرست قرار نمی‌گیرد. پس از ثبت موفق، دانشجو از فهرست حذف می‌شود و در حضور و غیاب حاضر محسوب خواهد شد."),
       h("div", { class: "filters" }, h("label", {}, "جستجو", find), h("label", {}, "دانشجو", sel), h("label", {}, "نوع تأخیر", kind),
         h("label", {}, "روز تأخیر (خالی = امروز)", day), h("label", {}, "ساعت ورود (اختیاری)", at), h("label", {}, "علت", reason)),
       candidateTable,
@@ -2061,14 +2334,19 @@ async function pLateArrivals(box) {
         if (day.value) body.date = day.value;
         if (at.value) body.arrivedAt = new Date(at.value + ":00+03:30").toISOString();
         if (reason.value.trim()) body.reason = reason.value.trim();
-        const r = await api("POST", "/late-arrivals", body);
+        let r;
+        try { r = await api("POST", "/late-arrivals", body); }
+        catch (e) { await loadPeople(); throw e; }
         if (r.guardianSms === "SENT") toast("ثبت شد؛ پیامک به اولیا ارسال شد و چرخه از نو آغاز شد");
         else if (r.guardianSms === "STUDENT_SENT") toast("ثبت شد؛ پیامک به خود دانشجو ارسال شد");
         else if (r.guardianSms === "STUDENT_NO_PHONE") toast("ثبت شد، اما شماره همراه دانشجو موجود نیست؛ پیامک ارسال نشد", "err");
         else if (r.guardianSms === "NO_GUARDIAN_PHONE") toast("ثبت شد، اما شماره‌ی موبایل ولی برای این دانشجو ثبت نشده و پیامک ارسال نشد", "err");
         else if (r.guardianSms === "NOT_YET") toast(`ثبت شد (${num(r.unexcusedSinceLastSms)} از ${num(r.threshold)} تأخیر غیرموجه تا پیامک اولیا)`);
         else toast("ثبت شد");
-        sel.value = ""; reason.value = ""; at.value = ""; draw();
+        const savedStudentId = body.studentId;
+        const index = people.findIndex(x => x.value === savedStudentId);
+        if (index >= 0) people.splice(index, 1);
+        sel.value = ""; reason.value = ""; at.value = ""; fill(); drawCandidates(); draw();
       }, "ok")));
   }
   box.append(card("تأخیرهای ثبت‌شده",
@@ -3368,7 +3646,7 @@ const MENUS = {
     { group: "پیام‌رسانی", items: [["tpl", "مدیریت قالب‌های پیام", pMsgTemplates], ["smscfg", "تنظیمات پیامک", pSmsSettings]] }],
   SYSTEM_MANAGER: [DASH,
     { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
-    { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
+    { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["housingref", "معرفی دانشجو به خوابگاه", pHousingReferrals], ["guests", "معرفی‌نامه میهمان", pGuestVisits], ["discipline", "گزارشات انضباطی", pDiscipline], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
     { group: "مدیریت شیفت و کارکرد", items: [["shifts", "برنامه‌ریزی و مدیریت شیفت‌ها", pShifts], ["shiftact", "حضور و فعالیت در شیفت", pShiftActivity], ["work", "اضافه‌کاری و کارکرد ماهانه", pWork], ["shiftcfg", "تنظیمات قوانین شیفت و تعطیلات", pShiftSettings]] },
     { group: "خوابگاه‌ها", items: [["dorms", "خوابگاه‌ها", pDorms], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["esc", "گزارش‌های ارجاعی", pEscalated], ["pv", "برنامه حضور روانشناس", pVisits]] },
     { group: "بهداشت خوابگاه", items: [["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
@@ -3379,7 +3657,7 @@ const MENUS = {
     { group: "مدیریت کارکنان", items: [["staff", "کارکنان", pUsers], ["leaves", "درخواست‌های مرخصی", pLeaves], ["clr", "چک‌لیست‌های خدمات", pChecklistReview], ["work", "اضافه‌کاری و کارکرد ماهانه", pWork]] },
     { group: "مدیریت شیفت و کارکرد", items: [["shifts", "برنامه‌ریزی و مدیریت شیفت‌ها", pShifts], ["shiftact", "حضور و تحویل شیفت", pShiftActivity]] },
     { group: "مدیریت خوابگاه", items: [["maint", "درخواست تعمیرات و تجهیزات", pMaintenance], ["mr", "امتیازدهی اتاق نمونه", pModelRoom], ["reports", "گزارش‌های خوابگاه", pReports], ["pv", "برنامه حضور روانشناسان", pVisits], ["hlist", "بررسی‌های بهداشتی", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
-    { group: "امور دانشجویان", items: [["residents", "لیست دانشجویان ساکن", pResidentsOverview], ["attview", "مشاهده حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["refs", "ارجاع به مشاور", pReferrals]] },
+    { group: "امور دانشجویان", items: [["residents", "لیست دانشجویان ساکن", pResidentsOverview], ["housingref", "معرفی‌شدگان در انتظار اسکان", pHousingReferrals], ["guests", "معرفی‌نامه میهمان", pGuestVisits], ["discipline", "گزارشات انضباطی", pDiscipline], ["attview", "مشاهده حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["refs", "ارجاع به مشاور", pReferrals]] },
     { group: "پیام‌رسانی", items: [["msgnew", "ارسال پیام", pMsgCompose], ["msgs", "پیام‌های ارسال‌شده", pMsgHistory], ["inbox", "صندوق پیام", pInbox]] },
     ["pres", "حضور من", pPresence]],
   ATTENDANT: [DASH,
@@ -3412,8 +3690,8 @@ const APP_INFO = {
 const HELP = {
   SUPER_ADMIN: [["دانشگاه‌ها", "از «دانشگاه‌ها و مدیران ارشد» دانشگاه را تعریف کنید و برایش مدیر ارشد بسازید (نام کاربری = کد ملی)."], ["وضعیت سیستم", "سلامت دیتابیس و مصرف حافظه را در «وضعیت سیستم» ببینید."], ["پنل پیامک مرکزی ماد", "تنظیمات و ارسال پیامک‌های مرکزی را از منوی مستقل زیر وضعیت سیستم مدیریت کنید."]],
   SENIOR_ADMIN: [["مدیران سیستم", "از «مدیران سیستم» مدیر سیستم دانشگاه خود را تعریف کنید."], ["پایش", "ظرفیت خالی، حضور و غیاب، گزارش‌های ارجاعی، کارکرد همکاران، تعمیرات و هشدارهای بهداشت را بدون امکان ویرایش ببینید."], ["پیام‌رسانی", "در «قالب‌های پیام» متن‌های آماده (و متن پیامک خودکار تأخیر به اولیا) را تعریف و ویرایش کنید. در متن می‌توانید متغیرهایی مثل {{fullName}} و {{dormitoryName}} بگذارید تا برای هر گیرنده خودکار پر شوند."]],
-  SYSTEM_MANAGER: [["شروع کار", "اول خوابگاه را تعریف کنید، سپس سرپرست، متصدی، خدمات، مشاوره، رابط بهداشت، تاسیسات و امور عمومی را در «کاربران» بسازید و سرپرست و متصدیان را به خوابگاه وصل کنید."], ["شیفت", "در «تنظیمات شیفت و تعطیلات» ساعت‌ها و تعطیلات را تنظیم کنید؛ برنامه‌ی چرخشی متصدیان را سرپرست یا شما از «شیفت‌ها» می‌سازید."], ["تعمیرات", "درخواست سرپرست را برآورد و تأیید کنید، سپس آن را به تاسیسات (تعمیرات) یا امور عمومی (تجهیزات) ارجاع دهید."], ["چک‌لیست خدمات", "در «چک‌لیست خدمات و ماموریت» فهرست کارهای روزانه‌ی خدمات را تعریف کنید؛ خدمات آن را پر می‌کند و سرپرست تأیید می‌کند."], ["مرخصی", "مرخصی‌هایی را که سرپرست تأیید کرده، تأیید نهایی کنید."], ["اتاق نمونه", "در «معیارهای اتاق نمونه» معیارها و وزن آن‌ها را تعریف کنید. سرپرست هر خوابگاه سالی یک‌بار اتاق‌ها را امتیاز می‌دهد و اتاق نمونه را اعلام می‌کند؛ نتیجه را در «اتاق‌های نمونه» می‌بینید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به سرپرستان، متصدیان، خدمات، رابط بهداشت، روانشناسان، تاسیسات و نمایندگان شورای صنفی (تکی یا گروهی، به تفکیک خوابگاه) پیامک یا پیام درون‌برنامه‌ای بفرستید. پیش‌نمایش تعداد گیرندگان و هزینه را قبل از ارسال می‌بینید."]],
-  DORM_SUPERVISOR: [["ساختار", "در «ساختمان و اتاق‌ها» ساختمان و اتاق (تکی یا دسته‌ای) بسازید؛ هر اتاق به‌تعداد ظرفیتش تخت دارد."], ["دانشجو", "دانشجو را ثبت و با «اسکان» به تخت، کف‌خواب یا نفر مازاد اختصاص دهید؛ «جابجایی»، «مرخصی» و «تسویه» هم همین‌جاست."], ["شیفت", "در «شیفت‌ها» متصدیان را به‌ترتیب نوبت انتخاب و برنامه‌ی چرخشی را پیش‌نمایش و ثبت کنید."], ["بررسی گزارش‌ها", "گزارش‌های متصدی و چک‌لیست خدمات را تأیید یا ارجاع دهید؛ موارد بهداشتی را با اقدام و مانع پاسخ دهید. ارجاع‌های مشاوره را فقط خودِ گزارش‌دهنده و اداره مشاوره می‌بینند."], ["درخواست دانشجویان", "درخواست تعمیر و تجهیزات دانشجویان در «تعمیرات و تجهیزات» منتظر تأیید شماست؛ پس از تأیید برای مدیر سیستم می‌رود و دانشجو مرحله را می‌بیند."], ["تعمیرات", "خرابی‌ها را ثبت و پس از رفع، «تأیید رفع» بزنید."], ["حضور و غیاب", "حضور و غیاب را متصدیان (از جمله کار دانشجویی) ثبت می‌کنند. اگر متصدی نیامد، در «شیفت‌های متصدیان» با «جایگزین» شیفت را به متصدی دیگر یا به نام خودتان بدهید؛ فقط وقتی شیفت به نام خودتان باشد «ثبت حضور و غیاب (شیفت خودم)» کار می‌کند. در منوی «مشاهده حضور و غیاب» وضعیت هر روز و دانشجویان غایب را می‌بینید."], ["اتاق نمونه", "در «اتاق نمونه» هر اتاق را در هر معیار از ۱ تا ۵ امتیاز دهید و سالی یک‌بار یک اتاق را به‌عنوان اتاق نمونه به مدیر سیستم اعلام کنید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به متصدیان و خدمات خوابگاه خود، به دانشجویان (همه، به تفکیک ساختمان و اتاق، یا تکی) و به شورای صنفی پیام بدهید. «کار دانشجویی» را هم می‌توانید جدا انتخاب کنید."]],
+  SYSTEM_MANAGER: [["شروع کار", "اول خوابگاه را تعریف کنید، سپس سرپرست، متصدی، خدمات، مشاوره، رابط بهداشت، تاسیسات و امور عمومی را در «کاربران» بسازید و سرپرست و متصدیان را به خوابگاه وصل کنید."], ["شیفت", "در «تنظیمات شیفت و تعطیلات» ساعت‌ها و تعطیلات را تنظیم کنید؛ برنامه‌ی چرخشی متصدیان را سرپرست یا شما از «شیفت‌ها» می‌سازید."], ["تعمیرات", "درخواست سرپرست را برآورد و تأیید کنید، سپس آن را به تاسیسات (تعمیرات) یا امور عمومی (تجهیزات) ارجاع دهید."], ["چک‌لیست خدمات", "در «چک‌لیست خدمات و ماموریت» فهرست کارهای روزانه‌ی خدمات را تعریف کنید؛ خدمات آن را پر می‌کند و سرپرست تأیید می‌کند."], ["مرخصی", "مرخصی‌هایی را که سرپرست تأیید کرده، تأیید نهایی کنید."], ["اتاق نمونه", "در «معیارهای اتاق نمونه» معیارها و وزن آن‌ها را تعریف کنید. سرپرست هر خوابگاه سالی یک‌بار اتاق‌ها را امتیاز می‌دهد و اتاق نمونه را اعلام می‌کند؛ نتیجه را در «اتاق‌های نمونه» می‌بینید."], ["معرفی دانشجو و میهمان", "در «معرفی دانشجو به خوابگاه» اطلاعات دانشجوی جدید را ثبت یا دانشجوی متقاضی جابه‌جایی را انتخاب و به خوابگاه مقصد معرفی کنید؛ اسکان نهایی پس از تعیین تخت توسط سرپرست انجام می‌شود. در «معرفی‌نامه میهمان» برای دانشجوی ساکن معرفی‌نامه صادر و چاپ کنید."], ["گزارش انضباطی", "گزارش‌های سرپرستان را در «گزارشات انضباطی» بررسی کنید؛ با ثبت دومین تذکر دخانیات پیام خودکار دریافت می‌کنید و می‌توانید معرفی به کمیته و نتیجه رسیدگی را ثبت کنید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به سرپرستان، متصدیان، خدمات، رابط بهداشت، روانشناسان، تاسیسات و نمایندگان شورای صنفی (تکی یا گروهی، به تفکیک خوابگاه) پیامک یا پیام درون‌برنامه‌ای بفرستید. پیش‌نمایش تعداد گیرندگان و هزینه را قبل از ارسال می‌بینید."]],
+  DORM_SUPERVISOR: [["ساختار", "در «ساختمان و اتاق‌ها» ساختمان و اتاق (تکی یا دسته‌ای) بسازید؛ هر اتاق به‌تعداد ظرفیتش تخت دارد."], ["دانشجو", "دانشجو را ثبت و با «اسکان» به تخت، کف‌خواب یا نفر مازاد اختصاص دهید؛ «جابجایی»، «مرخصی» و «تسویه» هم همین‌جاست."], ["معرفی‌ها", "معرفی دانشجویان جدید یا متقاضی انتقال را در «معرفی‌شدگان در انتظار اسکان» ببینید؛ پس از کنترل ظرفیت، تخت را تعیین کنید تا اسکان نهایی شود. معرفی‌نامه میهمان فقط برای مشاهده و چاپ است و نیازی به تأیید یا رد ندارد."], ["انضباطی", "در «گزارشات انضباطی» تذکر و شرح واقعه را ثبت کنید، عکس یا مدرک پیوست کنید و در صورت لزوم گزارش را به مدیر سیستم ارجاع دهید."], ["شیفت", "در «شیفت‌ها» متصدیان را به‌ترتیب نوبت انتخاب و برنامه‌ی چرخشی را پیش‌نمایش و ثبت کنید."], ["بررسی گزارش‌ها", "گزارش‌های متصدی و چک‌لیست خدمات را تأیید یا ارجاع دهید؛ موارد بهداشتی را با اقدام و مانع پاسخ دهید. ارجاع‌های مشاوره را فقط خودِ گزارش‌دهنده و اداره مشاوره می‌بینند."], ["درخواست دانشجویان", "درخواست تعمیر و تجهیزات دانشجویان در «تعمیرات و تجهیزات» منتظر تأیید شماست؛ پس از تأیید برای مدیر سیستم می‌رود و دانشجو مرحله را می‌بیند."], ["تعمیرات", "خرابی‌ها را ثبت و پس از رفع، «تأیید رفع» بزنید."], ["حضور و غیاب", "حضور و غیاب را متصدیان (از جمله کار دانشجویی) ثبت می‌کنند. اگر متصدی نیامد، در «شیفت‌های متصدیان» با «جایگزین» شیفت را به متصدی دیگر یا به نام خودتان بدهید؛ فقط وقتی شیفت به نام خودتان باشد «ثبت حضور و غیاب (شیفت خودم)» کار می‌کند. در منوی «مشاهده حضور و غیاب» وضعیت هر روز و دانشجویان غایب را می‌بینید."], ["اتاق نمونه", "در «اتاق نمونه» هر اتاق را در هر معیار از ۱ تا ۵ امتیاز دهید و سالی یک‌بار یک اتاق را به‌عنوان اتاق نمونه به مدیر سیستم اعلام کنید."], ["پیام‌رسانی", "در «پیام‌رسانی ← ارسال پیام» به متصدیان و خدمات خوابگاه خود، به دانشجویان (همه، به تفکیک ساختمان و اتاق، یا تکی) و به شورای صنفی پیام بدهید. «کار دانشجویی» را هم می‌توانید جدا انتخاب کنید."]],
   ATTENDANT: [["حضور و غیاب", "اتاق‌به‌اتاق وضعیت هر نفر را بزنید و «ثبت» کنید؛ بدون اینترنت هم ذخیره و بعداً ارسال می‌شود."], ["شیفت", "هنگام ورود «اعلام حضور» و هنگام خروج «اعلام خروج» بزنید و گزارش تحویل شیفت را بنویسید."], ["گزارش‌ها", "غذا، حضور مسئولین و رفتارهای غیرمنتظره را در «گزارش‌ها» ثبت کنید؛ موارد نگران‌کننده را «ارجاع به مشاوره» بدهید."], ["پیام‌رسانی", "در «ارسال پیام» به دانشجویان خوابگاه خود (همه، به تفکیک اتاق، یا تکی) پیام بدهید. پیام‌های رسیده در «صندوق پیام» است."]],
   SERVICE_STAFF: [["چک‌لیست", "چک‌لیست روز را در «چک‌لیست خدمات» پر و به سرپرست تحویل دهید؛ برای مورد انجام‌نشده توضیح بنویسید."], ["ماموریت‌ها", "ماموریت‌هایی که مدیر سیستم داده در همین صفحه است؛ پس از انجام «انجام شد» بزنید."], ["حضور و مرخصی", "اعلام حضور و درخواست مرخصی از منوی خودشان."]],
   COUNSELING: [["روانشناسان", "در «روانشناسان» روانشناسان را تعریف کنید."], ["برنامه حضور", "در «برنامه حضور روانشناسان» روزهای هفته و ساعت حضور هر روانشناس در هر خوابگاه را تعیین کنید."], ["پرونده‌ها", "همه‌ی ارجاع‌ها مستقیم به شما می‌رسد. دریافت کنید و به یک روانشناس بسپارید؛ فقط گزارش‌دهنده، شما و روانشناس سپرده‌شده آن‌ها را می‌بینند."], ["عملکرد", "حضور واقعی در برابر برنامه، جلسه‌ها و زمان رسیدگی هر روانشناس را در «عملکرد روانشناسان» ببینید."], ["پیام‌رسانی", "در «ارسال پیام» به روانشناسان (همه یا تکی) پیام بدهید."]],

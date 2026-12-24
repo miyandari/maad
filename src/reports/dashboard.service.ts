@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
-  HealthFollowStatus, AssignmentKind, ChecklistReportStatus, LeaveStatus, MaintenanceStatus, MissionStatus, ReferralStatus, ReportStatus, Role, RoomType, Urgency,
+  HealthFollowStatus, AssignmentKind, ChecklistReportStatus, DisciplineStatus, HousingReferralStatus, LeaveStatus, MaintenanceStatus, MissionStatus, ReferralStatus, ReportStatus, Role, RoomType, Urgency,
 } from '@prisma/client';
 import { AuthUser } from '../common/auth-user';
 import { dateOnly, todayTehran } from '../common/dates';
@@ -92,7 +92,7 @@ export class DashboardService {
     const universityId = requireUniversity(actor);
     const dorms = await this.prisma.dormitory.findMany({ where: { universityId, isActive: true }, select: { id: true } });
     const ids = dorms.map((d) => d.id);
-    const [residents, beds, occupied, pendingLeaves, maintenance] = await Promise.all([
+    const [residents, beds, occupied, pendingLeaves, maintenance, disciplineReferralsToReview] = await Promise.all([
       this.prisma.assignment.count({ where: { endedAt: null, dormitoryId: { in: ids } } }),
       this.prisma.room.aggregate({ _sum: { capacity: true }, where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId: { in: ids } } } }),
       this.prisma.assignment.count({ where: { endedAt: null, kind: AssignmentKind.BED, dormitoryId: { in: ids } } }),
@@ -100,6 +100,7 @@ export class DashboardService {
         where: { universityId, status: actor.role === Role.SYSTEM_MANAGER ? LeaveStatus.PENDING_MANAGER : { in: [LeaveStatus.PENDING_SUPERVISOR, LeaveStatus.PENDING_MANAGER] } },
       }),
       this.prisma.maintenanceRequest.groupBy({ by: ['status'], where: { universityId, status: { in: OPEN_MAINTENANCE } }, _count: { _all: true } }),
+      this.prisma.disciplineReport.count({ where: { universityId, referredToManager: true, status: { not: DisciplineStatus.RESOLVED } } }),
     ]);
     const definedBeds = beds._sum.capacity ?? 0;
     const [healthIssuesOpen, freeBedRooms] = await Promise.all([
@@ -107,7 +108,7 @@ export class DashboardService {
       this.freeBedRooms(ids),
     ]);
     return {
-      healthIssuesOpen, freeBedRooms,
+      healthIssuesOpen, freeBedRooms, disciplineReferralsToReview,
       dormitories: ids.length, residents, definedBeds, occupiedBeds: occupied, freeBeds: definedBeds - occupied,
       pendingLeaves, openMaintenance: Object.fromEntries(maintenance.map((m) => [m.status, m._count._all])),
     };
@@ -116,7 +117,8 @@ export class DashboardService {
   private async supervisor(actor: AuthUser) {
     const dormitoryId = requireDormitory(actor);
     const date = dateOnly(todayTehran());
-    const [residents, beds, occupied, recorded, leaves, maintenance, referrals, onDuty, reports, checklists] = await Promise.all([
+    const recentGuestSince = new Date(Date.now() - 7 * 86_400_000);
+    const [residents, beds, occupied, recorded, leaves, maintenance, referrals, onDuty, reports, checklists, recentGuestIntroductions, pendingHousingIntroductions] = await Promise.all([
       this.prisma.assignment.count({ where: { endedAt: null, dormitoryId } }),
       this.prisma.room.aggregate({ _sum: { capacity: true }, where: { archivedAt: null, type: RoomType.RESIDENTIAL, building: { dormitoryId } } }),
       this.prisma.assignment.count({ where: { endedAt: null, kind: AssignmentKind.BED, dormitoryId } }),
@@ -127,6 +129,8 @@ export class DashboardService {
       this.prisma.staffPresence.count({ where: { dormitoryId, checkOutAt: null } }),
       this.prisma.dormReport.count({ where: { dormitoryId, status: ReportStatus.SUBMITTED } }),
       this.prisma.checklistReport.count({ where: { dormitoryId, status: ChecklistReportStatus.SUBMITTED } }),
+      this.prisma.guestVisit.count({ where: { dormitoryId, issuedAt: { gte: recentGuestSince } } }),
+      this.prisma.housingReferral.count({ where: { dormitoryId, status: HousingReferralStatus.PENDING } }),
     ]);
     const defined = beds._sum.capacity ?? 0;
     const [healthIssuesOpen, freeBedRooms] = await Promise.all([
@@ -138,7 +142,7 @@ export class DashboardService {
       residents, definedBeds: defined, occupiedBeds: occupied, freeBeds: defined - occupied,
       attendance: { recordedToday: recorded, residents }, leavesToDecide: leaves,
       openMaintenance: Object.fromEntries(maintenance.map((m) => [m.status, m._count._all])),
-      studentRequestsToDecide: referrals, staffOnDuty: onDuty, reportsToReview: reports, checklistsToApprove: checklists,
+      studentRequestsToDecide: referrals, recentGuestIntroductions, pendingHousingIntroductions, staffOnDuty: onDuty, reportsToReview: reports, checklistsToApprove: checklists,
     };
   }
 

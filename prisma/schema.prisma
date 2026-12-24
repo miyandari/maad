@@ -229,6 +229,45 @@ enum FeedbackKind {
 enum AttachmentEntity {
   MAINTENANCE
   DORM_REPORT
+  DISCIPLINE_REPORT
+}
+
+enum GuestRelation {
+  FIRST_DEGREE_RELATIVE
+  FRIEND
+}
+
+enum HousingReferralKind {
+  NEW_STUDENT
+  TRANSFER
+}
+
+enum HousingReferralStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum DisciplineType {
+  DISTURBANCE
+  FIGHT
+  STAFF_DISRESPECT
+  PROPERTY_DAMAGE
+  CURFEW_VIOLATION
+  SMOKING
+  OTHER
+}
+
+enum DisciplineNoticeType {
+  VERBAL
+  WRITTEN
+  FORMAL_REFERRAL
+}
+
+enum DisciplineStatus {
+  OPEN
+  REFERRED
+  RESOLVED
 }
 
 enum ChecklistReportStatus {
@@ -477,6 +516,22 @@ model StudentLeave {
   createdById      String
 
   @@index([studentId])
+}
+
+model AttendanceHistory {
+  id                  String           @id @default(uuid())
+  studentId           String
+  dormitoryId         String
+  date                DateTime         @db.Date
+  previousStatus      AttendanceStatus?
+  newStatus           AttendanceStatus
+  previousNote        String?
+  newNote             String?
+  changedById         String
+  changedAt           DateTime         @default(now())
+
+  @@index([studentId, date, changedAt])
+  @@index([dormitoryId, date])
 }
 
 model AttendanceRecord {
@@ -1078,6 +1133,74 @@ model ModelRoomSelection {
   @@index([universityId, year])
 }
 
+// ============================ guest visits / housing referrals / discipline ============================
+
+model GuestVisit {
+  id             String        @id @default(uuid())
+  universityId   String
+  dormitoryId    String
+  studentId      String
+  guestFirstName String
+  guestLastName  String
+  relation       GuestRelation
+  phone          String?
+  nationalId     String?
+  visitAt        DateTime
+  durationDays   Int
+  note           String?
+  issuedById     String
+  issuedAt       DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+
+  @@index([universityId, createdAt])
+  @@index([dormitoryId, visitAt])
+  @@index([studentId, visitAt])
+}
+
+model HousingReferral {
+  id           String               @id @default(uuid())
+  universityId String
+  dormitoryId  String
+  studentId    String
+  kind         HousingReferralKind
+  status       HousingReferralStatus @default(PENDING)
+  note         String?
+  createdById  String
+  createdAt    DateTime             @default(now())
+  completedAt  DateTime?
+  completedById String?
+
+  @@index([dormitoryId, status, createdAt])
+  @@index([studentId, status])
+  @@index([universityId, createdAt])
+}
+
+model DisciplineReport {
+  id                String             @id @default(uuid())
+  universityId      String
+  dormitoryId       String
+  studentId         String
+  type              DisciplineType
+  noticeType        DisciplineNoticeType @default(WRITTEN)
+  description       String
+  status            DisciplineStatus   @default(OPEN)
+  referredToManager Boolean            @default(false)
+  managerNotifiedAt DateTime?
+  committeeReferredAt DateTime?
+  committeeNote     String?
+  decision          String?
+  reportedById      String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  resolvedById      String?
+  resolvedAt        DateTime?
+
+  @@index([universityId, createdAt])
+  @@index([dormitoryId, studentId, createdAt])
+  @@index([studentId, type, createdAt])
+  @@index([referredToManager, status])
+}
+
 // ============================ late arrivals (تأخیر در ورود) ============================
 
 enum LateKind {
@@ -1100,6 +1223,12 @@ model LateArrival {
   createdAt          DateTime  @default(now())
   guardianNotifiedAt DateTime? // set on every unexcused record counted in a guardian SMS
   studentNotifiedAt  DateTime? // set on the second unexcused record in each cycle when student SMS is queued
+  previousAttendanceStatus AttendanceStatus?
+  previousAttendanceNote String?
+  previousAttendanceRecordedById String?
+  previousAttendanceRecordedAt DateTime?
+  attendanceRecordCreated Boolean @default(false)
+  attendanceUpdatedAt DateTime?
 
   @@unique([studentId, date])
   @@index([dormitoryId, date])
