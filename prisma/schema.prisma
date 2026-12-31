@@ -209,6 +209,7 @@ enum MaintenanceStatus {
   PENDING_REP // درخواست جمعی دانشجو: منتظر نماینده شورای صنفی
   PENDING_SUPERVISOR // درخواست دانشجو: منتظر تأیید سرپرست
   SUBMITTED
+  RETURNED_TO_SUPERVISOR
   APPROVED
   REJECTED
   IN_PROGRESS
@@ -246,6 +247,22 @@ enum HousingReferralStatus {
   PENDING
   COMPLETED
   CANCELLED
+}
+
+enum HousingWaitlistPriority {
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum HousingWaitlistStatus {
+  WAITING
+  CONTACTED
+  AWAITING_VISIT
+  NO_ANSWER
+  REFERRED
+  HOUSED
+  WITHDRAWN
 }
 
 enum DisciplineType {
@@ -311,20 +328,20 @@ enum RecipientType {
 // ============================ core ============================
 
 model University {
-  id               String      @id @default(uuid())
-  name             String      @unique
-  code             String      @unique
-  isActive         Boolean     @default(true)
-  disabledFeatures String[]    @default([]) // e.g. "messaging", "counseling" (see FEATURES in code)
+  id                 String                       @id @default(uuid())
+  name               String                       @unique
+  code               String                       @unique
+  isActive           Boolean                      @default(true)
+  disabledFeatures   String[]                     @default([]) // e.g. "messaging", "counseling" (see FEATURES in code)
   subscriptionStatus UniversitySubscriptionStatus @default(FULL)
-  trialStartedAt    DateTime?
+  trialStartedAt     DateTime?
   trialEndsAt        DateTime?
   upgradedAt         DateTime?
   smsGatewaySetting  SmsGatewaySetting?
-  createdAt        DateTime    @default(now())
-  users            User[]
-  dormitories      Dormitory[]
-  students         Student[]
+  createdAt          DateTime                     @default(now())
+  users              User[]
+  dormitories        Dormitory[]
+  students           Student[]
 }
 
 model User {
@@ -369,23 +386,23 @@ model User {
 }
 
 model Dormitory {
-  id                  String         @id @default(uuid())
-  universityId        String
-  university          University     @relation(fields: [universityId], references: [id])
-  name                String
-  nominalCapacity     Int
-  latitude            Float?
-  longitude           Float?
-  landline            String?
-  geofenceRadiusM     Int            @default(200) // radius (m) around lat/lng where staff may check in/out; 0 = no restriction
-  attendanceQrVersion Int            @default(0) // increment to rotate the fixed attendance QR
-  attendanceQrEnabled Boolean        @default(true)
-  allowConcurrentAttendants Boolean  @default(false) // allow two attendants to be scheduled in the same time window
-  address             String?
-  ownershipType       DormitoryType? // ملکی / استیجاری / خودگردان مشارکتی / خودگردان
-  gender              Gender
-  isActive            Boolean        @default(true)
-  createdAt           DateTime       @default(now())
+  id                        String         @id @default(uuid())
+  universityId              String
+  university                University     @relation(fields: [universityId], references: [id])
+  name                      String
+  nominalCapacity           Int
+  latitude                  Float?
+  longitude                 Float?
+  landline                  String?
+  geofenceRadiusM           Int            @default(200) // radius (m) around lat/lng where staff may check in/out; 0 = no restriction
+  attendanceQrVersion       Int            @default(0) // increment to rotate the fixed attendance QR
+  attendanceQrEnabled       Boolean        @default(true)
+  allowConcurrentAttendants Boolean        @default(false) // allow two attendants to be scheduled in the same time window
+  address                   String?
+  ownershipType             DormitoryType? // ملکی / استیجاری / خودگردان مشارکتی / خودگردان
+  gender                    Gender
+  isActive                  Boolean        @default(true)
+  createdAt                 DateTime       @default(now())
 
   buildings             Building[]
   users                 User[]
@@ -447,6 +464,7 @@ model AuditLog {
 // ============================ students & housing ============================
 
 model Student {
+  housingWaitlist          HousingWaitlistApplicant[]
   id                       String             @id @default(uuid())
   universityId             String
   university               University         @relation(fields: [universityId], references: [id])
@@ -455,6 +473,8 @@ model Student {
   studentNumber            String?
   firstName                String
   lastName                 String
+  firstNameEn              String?
+  lastNameEn               String?
   fatherName               String?
   gender                   Gender
   phone                    String?
@@ -505,6 +525,52 @@ model Assignment {
   @@index([studentId])
 }
 
+model HousingWaitlistApplicant {
+  id             String                  @id @default(uuid())
+  universityId   String
+  nationalId     String
+  firstName      String
+  lastName       String
+  firstNameEn    String?
+  lastNameEn     String?
+  studentNumber  String?
+  phone          String
+  gender         Gender
+  major          String?
+  degree         DegreeLevel?
+  priority       HousingWaitlistPriority @default(NORMAL)
+  score          Float?
+  referrerName   String?
+  referrerTitle  String?
+  referrerPhone  String?
+  reason         String?
+  managerNote    String?
+  status         HousingWaitlistStatus   @default(WAITING)
+  studentId      String?
+  student        Student?                @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  referralId     String?                 @unique
+  referral       HousingReferral?        @relation(fields: [referralId], references: [id], onDelete: Restrict)
+  createdById    String
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  contacts       HousingWaitlistContact[]
+
+  @@unique([universityId, nationalId])
+  @@index([universityId, status, priority])
+}
+
+model HousingWaitlistContact {
+  id          String                  @id @default(uuid())
+  applicantId String
+  applicant   HousingWaitlistApplicant @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  outcome     HousingWaitlistStatus
+  note        String
+  actorId     String
+  createdAt   DateTime                @default(now())
+
+  @@index([applicantId, createdAt])
+}
+
 model StudentLeave {
   id               String    @id @default(uuid())
   studentId        String
@@ -519,16 +585,16 @@ model StudentLeave {
 }
 
 model AttendanceHistory {
-  id                  String           @id @default(uuid())
-  studentId           String
-  dormitoryId         String
-  date                DateTime         @db.Date
-  previousStatus      AttendanceStatus?
-  newStatus           AttendanceStatus
-  previousNote        String?
-  newNote             String?
-  changedById         String
-  changedAt           DateTime         @default(now())
+  id             String            @id @default(uuid())
+  studentId      String
+  dormitoryId    String
+  date           DateTime          @db.Date
+  previousStatus AttendanceStatus?
+  newStatus      AttendanceStatus
+  previousNote   String?
+  newNote        String?
+  changedById    String
+  changedAt      DateTime          @default(now())
 
   @@index([studentId, date, changedAt])
   @@index([dormitoryId, date])
@@ -765,6 +831,7 @@ model MaintenanceEvent {
   requestId  String
   request    MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   actorId    String
+  actorRole Role?
   fromStatus MaintenanceStatus?
   toStatus   MaintenanceStatus
   note       String?
@@ -1158,16 +1225,17 @@ model GuestVisit {
 }
 
 model HousingReferral {
-  id           String               @id @default(uuid())
-  universityId String
-  dormitoryId  String
-  studentId    String
-  kind         HousingReferralKind
-  status       HousingReferralStatus @default(PENDING)
-  note         String?
-  createdById  String
-  createdAt    DateTime             @default(now())
-  completedAt  DateTime?
+  waitlistApplicant HousingWaitlistApplicant?
+  id            String                @id @default(uuid())
+  universityId  String
+  dormitoryId   String
+  studentId     String
+  kind          HousingReferralKind
+  status        HousingReferralStatus @default(PENDING)
+  note          String?
+  createdById   String
+  createdAt     DateTime              @default(now())
+  completedAt   DateTime?
   completedById String?
 
   @@index([dormitoryId, status, createdAt])
@@ -1176,24 +1244,24 @@ model HousingReferral {
 }
 
 model DisciplineReport {
-  id                String             @id @default(uuid())
-  universityId      String
-  dormitoryId       String
-  studentId         String
-  type              DisciplineType
-  noticeType        DisciplineNoticeType @default(WRITTEN)
-  description       String
-  status            DisciplineStatus   @default(OPEN)
-  referredToManager Boolean            @default(false)
-  managerNotifiedAt DateTime?
+  id                  String               @id @default(uuid())
+  universityId        String
+  dormitoryId         String
+  studentId           String
+  type                DisciplineType
+  noticeType          DisciplineNoticeType @default(WRITTEN)
+  description         String
+  status              DisciplineStatus     @default(OPEN)
+  referredToManager   Boolean              @default(false)
+  managerNotifiedAt   DateTime?
   committeeReferredAt DateTime?
-  committeeNote     String?
-  decision          String?
-  reportedById      String
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  resolvedById      String?
-  resolvedAt        DateTime?
+  committeeNote       String?
+  decision            String?
+  reportedById        String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  resolvedById        String?
+  resolvedAt          DateTime?
 
   @@index([universityId, createdAt])
   @@index([dormitoryId, studentId, createdAt])
@@ -1210,25 +1278,25 @@ enum LateKind {
 
 /// A resident came back to the dormitory late. Every N unexcused ones (default 3) since the last SMS trigger one SMS to the guardian.
 model LateArrival {
-  id                 String    @id @default(uuid())
-  universityId       String
-  dormitoryId        String
-  studentId          String
-  student            Student   @relation(fields: [studentId], references: [id])
-  date               DateTime  @db.Date // the day (Tehran) he was late for
-  arrivedAt          DateTime?
-  kind               LateKind
-  reason             String?
-  recordedById       String
-  createdAt          DateTime  @default(now())
-  guardianNotifiedAt DateTime? // set on every unexcused record counted in a guardian SMS
-  studentNotifiedAt  DateTime? // set on the second unexcused record in each cycle when student SMS is queued
-  previousAttendanceStatus AttendanceStatus?
-  previousAttendanceNote String?
+  id                             String            @id @default(uuid())
+  universityId                   String
+  dormitoryId                    String
+  studentId                      String
+  student                        Student           @relation(fields: [studentId], references: [id])
+  date                           DateTime          @db.Date // the day (Tehran) he was late for
+  arrivedAt                      DateTime?
+  kind                           LateKind
+  reason                         String?
+  recordedById                   String
+  createdAt                      DateTime          @default(now())
+  guardianNotifiedAt             DateTime? // set on every unexcused record counted in a guardian SMS
+  studentNotifiedAt              DateTime? // set on the second unexcused record in each cycle when student SMS is queued
+  previousAttendanceStatus       AttendanceStatus?
+  previousAttendanceNote         String?
   previousAttendanceRecordedById String?
-  previousAttendanceRecordedAt DateTime?
-  attendanceRecordCreated Boolean @default(false)
-  attendanceUpdatedAt DateTime?
+  previousAttendanceRecordedAt   DateTime?
+  attendanceRecordCreated        Boolean           @default(false)
+  attendanceUpdatedAt            DateTime?
 
   @@unique([studentId, date])
   @@index([dormitoryId, date])
@@ -1299,19 +1367,18 @@ model MonthlyWorkTarget {
   @@index([universityId, month])
 }
 
-
 // Global SMS gateway settings managed by the senior administrator.
 model SmsGatewaySetting {
-  id              String   @id @default("global")
-  universityId    String?  @unique
+  id              String      @id @default("global")
+  universityId    String?     @unique
   university      University? @relation(fields: [universityId], references: [id], onDelete: Cascade)
-  provider        String   @default("log")
+  provider        String      @default("log")
   username        String?
   apiKeyEncrypted String?
   senderNumber    String?
-  baseUrl         String   @default("https://rest.payamak-panel.com")
-  enabled         Boolean  @default(false)
+  baseUrl         String      @default("https://rest.payamak-panel.com")
+  enabled         Boolean     @default(false)
   updatedById     String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 }

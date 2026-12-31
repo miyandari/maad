@@ -8,7 +8,7 @@ import { requireDormitory, requireUniversity } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
 
 const OPEN_HEALTH: HealthFollowStatus[] = [HealthFollowStatus.OPEN, HealthFollowStatus.IN_PROGRESS];
-const OPEN_MAINTENANCE: MaintenanceStatus[] = [MaintenanceStatus.SUBMITTED, MaintenanceStatus.APPROVED, MaintenanceStatus.IN_PROGRESS, MaintenanceStatus.FIXED];
+const OPEN_MAINTENANCE: MaintenanceStatus[] = [MaintenanceStatus.SUBMITTED, MaintenanceStatus.RETURNED_TO_SUPERVISOR, MaintenanceStatus.APPROVED, MaintenanceStatus.IN_PROGRESS, MaintenanceStatus.FIXED];
 
 /** Role-specific summary cards. Plain count queries today; heavier analytics can move to read models later. */
 @Injectable()

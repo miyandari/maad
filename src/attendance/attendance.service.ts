@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { AttendanceStatus, ResidencyStatus, Role } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/auth-user';
-import { addDays, dateOnly, daysBetween, todayTehran } from '../common/dates';
+import { addDays, dateOnly, daysBetween, startOfTehranDay, todayTehran } from '../common/dates';
 import { inScope } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
 import { StudentsService } from '../students/students.service';
@@ -28,9 +28,15 @@ export class AttendanceService {
   /** Tablet screen: every active resident with the mark already recorded for the day (if any). */
   async roster(actor: AuthUser, dormitoryId: string, date = todayTehran()) {
     await this.dormitory(actor, dormitoryId);
+    const past = date < todayTehran();
+    const dayStart = startOfTehranDay(date);
+    const dayEnd = startOfTehranDay(addDays(date, 1));
     const [assignments, marks] = await Promise.all([
       this.prisma.assignment.findMany({
-        where: { dormitoryId, endedAt: null },
+        where: past
+          ? { dormitoryId, startedAt: { lt: dayEnd }, OR: [{ endedAt: null }, { endedAt: { gt: dayStart } }] }
+          : { dormitoryId, endedAt: null },
+        orderBy: { startedAt: 'desc' },
         select: {
           kind: true,
           roomId: true,
@@ -42,7 +48,13 @@ export class AttendanceService {
       this.prisma.attendanceRecord.findMany({ where: { dormitoryId, date: dateOnly(date) } }),
     ]);
     const byStudent = new Map(marks.map((m) => [m.studentId, m]));
+    const seen = new Set<string>();
     const items = assignments
+      .filter(a => {
+        if (seen.has(a.student.id)) return false;
+        seen.add(a.student.id);
+        return true;
+      })
       .map((a) => {
         const m = byStudent.get(a.student.id);
         return {
@@ -58,7 +70,7 @@ export class AttendanceService {
           residencyStatus: a.student.status,
           recorded: !!m,
           // students on leave always remain ON_LEAVE, even if an old attendance mark exists
-          status: a.student.status === ResidencyStatus.ON_LEAVE ? AttendanceStatus.ON_LEAVE : (m?.status ?? null),
+          status: !past && a.student.status === ResidencyStatus.ON_LEAVE ? AttendanceStatus.ON_LEAVE : (m?.status ?? null),
           note: m?.note ?? null,
         };
       })

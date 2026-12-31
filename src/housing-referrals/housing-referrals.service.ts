@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AssignmentEndReason, HousingReferralKind, HousingReferralStatus, Prisma, ResidencyStatus, Role, RoomType } from '@prisma/client';
+import { AssignmentEndReason, HousingReferralKind, HousingReferralStatus, HousingWaitlistStatus, Prisma, ResidencyStatus, Role, RoomType } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/auth-user';
 import { inScope, requireDormitory, requireUniversity } from '../common/scope';
@@ -10,7 +10,7 @@ import { CompleteHousingReferralDto, CreateHousingReferralDto } from './dto/hous
 export class HousingReferralsService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
-  async create(actor: AuthUser, dto: CreateHousingReferralDto) {
+  async create(actor: AuthUser, dto: CreateHousingReferralDto, waitlistId?: string) {
     if (actor.role !== Role.SYSTEM_MANAGER) throw new ForbiddenException();
     const universityId = requireUniversity(actor);
     const [student, dorm] = await Promise.all([
@@ -40,7 +40,15 @@ export class HousingReferralsService {
       if (freshAssignment && freshAssignment.dormitoryId === dorm.id) throw new ConflictException('دانشجو هم‌اکنون در همین خوابگاه اسکان دارد');
       if (pendingStudent) throw new ConflictException('برای این دانشجو معرفیِ در انتظار دیگری وجود دارد');
       if ((capacity._sum.capacity ?? 0) <= occupied + pendingCount) throw new ConflictException('خوابگاه مقصد ظرفیت خالی کافی برای معرفی جدید ندارد');
-      return tx.housingReferral.create({ data: { universityId, dormitoryId: dorm.id, studentId: student.id, kind: dto.kind, note: dto.note?.trim() || null, createdById: actor.id } });
+      const created = await tx.housingReferral.create({ data: { universityId, dormitoryId: dorm.id, studentId: student.id, kind: dto.kind, note: dto.note?.trim() || null, createdById: actor.id } });
+      if (waitlistId) {
+        const linked = await tx.housingWaitlistApplicant.updateMany({
+          where: { id: waitlistId, universityId, referralId: null, status: { notIn: [HousingWaitlistStatus.REFERRED, HousingWaitlistStatus.HOUSED, HousingWaitlistStatus.WITHDRAWN] } },
+          data: { studentId: student.id, referralId: created.id, status: HousingWaitlistStatus.REFERRED },
+        });
+        if (linked.count !== 1) throw new ConflictException('وضعیت متقاضی تغییر کرده است؛ فهرست را تازه کنید');
+      }
+      return created;
     });
     await this.audit.log({ actor, action: 'housing_referral.create', entity: 'HousingReferral', entityId: referral.id, universityId, meta: { studentId: student.id, dormitoryId: dorm.id, kind: dto.kind } });
     return referral;
@@ -94,6 +102,7 @@ export class HousingReferralsService {
       await tx.studentLeave.updateMany({ where: { studentId: student.id, returnedAt: null }, data: { returnedAt: new Date() } });
       await tx.student.update({ where: { id: student.id }, data: { status: ResidencyStatus.RESIDENT, registeredDormitoryId: dorm.id } });
       await tx.housingReferral.update({ where: { id }, data: { status: HousingReferralStatus.COMPLETED, completedAt: new Date(), completedById: actor.id } });
+      await tx.housingWaitlistApplicant.updateMany({ where: { referralId: id }, data: { status: HousingWaitlistStatus.HOUSED } });
       return { assignment, studentId: student.id };
       });
     } catch (e) {
@@ -113,6 +122,7 @@ export class HousingReferralsService {
       const current = await tx.housingReferral.findUnique({ where: { id } });
       if (!current || current.status !== HousingReferralStatus.PENDING) throw new ConflictException('این معرفی‌نامه قابل لغو نیست');
       await tx.housingReferral.update({ where: { id }, data: { status: HousingReferralStatus.CANCELLED } });
+      await tx.housingWaitlistApplicant.updateMany({ where: { referralId: id }, data: { status: HousingWaitlistStatus.WAITING, referralId: null } });
     });
     await this.audit.log({ actor, action: 'housing_referral.cancel', entity: 'HousingReferral', entityId: id, universityId: r.universityId });
     return { ok: true };

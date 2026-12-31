@@ -16,7 +16,7 @@ export class DormReportsService {
    */
   scope(actor: AuthUser): Prisma.DormReportWhereInput {
     if (actor.role === Role.ATTENDANT || actor.role === Role.DORM_SUPERVISOR) return { dormitoryId: requireDormitory(actor) };
-    return { universityId: requireUniversity(actor), status: ReportStatus.ESCALATED };
+    return { universityId: requireUniversity(actor) };
   }
 
   async create(actor: AuthUser, dto: CreateDormReportDto) {
@@ -43,7 +43,7 @@ export class DormReportsService {
   async list(actor: AuthUser, q: ListDormReportsDto) {
     const filters: Prisma.DormReportWhereInput[] = [this.scope(actor)];
     if (q.category) filters.push({ category: q.category });
-    if (q.status && actor.role !== Role.SENIOR_ADMIN && actor.role !== Role.SYSTEM_MANAGER) filters.push({ status: q.status });
+    if (q.status) filters.push({ status: q.status });
     if (q.dormitoryId) filters.push({ dormitoryId: q.dormitoryId });
     if (q.from || q.to) filters.push({ occurredAt: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(q.to) } : {}) } });
     const where: Prisma.DormReportWhereInput = { AND: filters };

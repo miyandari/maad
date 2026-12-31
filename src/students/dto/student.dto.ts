@@ -2,7 +2,7 @@ import { OmitType, PartialType } from '@nestjs/mapped-types';
 import {
   AssignmentKind, DegreeLevel, EmergencyRelation, Gender, GuardianRelation, ResidencyStatus,
 } from '@prisma/client';
-import { IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, IsIn } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, IsIn, ValidateIf } from 'class-validator';
 import { MOBILE_RE } from '../../common/phone';
 import { Transform } from 'class-transformer';
 import { IsNationalId } from '../../common/national-id';
@@ -12,6 +12,8 @@ export class CreateStudentDto {
   @IsNationalId() nationalId: string;
   @IsString() @IsNotEmpty() firstName: string;
   @IsString() @IsNotEmpty() lastName: string;
+  @IsOptional() @IsString() @MaxLength(80) firstNameEn?: string;
+  @IsOptional() @IsString() @MaxLength(80) lastNameEn?: string;
   /** Ignored for supervisors: the gender always follows the dormitory type. Required when a system manager registers a student. */
   @IsOptional() @IsEnum(Gender) gender?: Gender;
   @IsOptional() @IsString() fatherName?: string;
@@ -32,6 +34,7 @@ export class CreateStudentDto {
 }
 
 export class UpdateStudentDto extends PartialType(OmitType(CreateStudentDto, ['nationalId', 'gender'] as const)) {
+  @ValidateIf((_object, value) => value !== undefined) @IsNationalId() nationalId?: string;
   @IsOptional() @IsBoolean() smsOptOut?: boolean;
 }
 

@@ -15,8 +15,9 @@ function stageOf(r: { status: S; assignedToId: string | null; mergedIntoId?: str
   switch (r.status) {
     case S.PENDING_REP: return { step: 1, label: 'در انتظار بررسی نماینده‌ی شورای صنفی' };
     case S.PENDING_SUPERVISOR: return { step: 2, label: 'در انتظار تأیید سرپرست خوابگاه' };
-    case S.SUBMITTED: return { step: 3, label: 'تأیید سرپرست؛ در حال بررسی و برآورد' };
-    case S.APPROVED: return { step: 4, label: r.assignedToId ? 'تأیید و ارجاع شد؛ در انتظار شروع کار' : 'تأیید شد؛ در انتظار ارجاع' };
+    case S.SUBMITTED: return { step: 3, label: 'در انتظار بررسی اداره امور عمومی' };
+    case S.RETURNED_TO_SUPERVISOR: return { step: 2, label: 'برای اصلاح به سرپرست خوابگاه بازگردانده شد' };
+    case S.APPROVED: return { step: 4, label: r.assignedToId ? 'تأیید اداره امور عمومی و ارجاع به تأسیسات؛ در انتظار شروع کار' : 'تأیید اداره امور عمومی؛ در انتظار ارجاع به تأسیسات' };
     case S.IN_PROGRESS: return { step: 5, label: 'در حال اجرا' };
     case S.FIXED: return { step: 6, label: 'انجام شد؛ در انتظار تأیید نهایی سرپرست' };
     case S.CLOSED: return { step: 7, label: 'پایان یافت' };
@@ -59,7 +60,7 @@ export class PortalService {
       data: {
         universityId: actor.universityId!, dormitoryId, requestedByStudentId: actor.id, roomId: dto.scope === RequestScope.ROOM ? actor.roomId : null,
         scope: dto.scope, urgent: !!dto.urgent, kind: dto.kind, category: dto.category, title: dto.title.trim(), description: dto.description?.trim(), quantity: dto.quantity,
-        status, events: { create: { actorId: actor.id, toStatus: status, note: 'ثبت توسط دانشجو' } },
+        status, events: { create: { actorId: actor.id, actorRole: actor.role, toStatus: status, note: 'ثبت توسط دانشجو' } },
       },
     });
     await this.audit.log({ actor, action: 'student.request_create', entity: 'MaintenanceRequest', entityId: r.id, universityId: actor.universityId, meta: { scope: dto.scope, urgent: !!dto.urgent } });
@@ -92,7 +93,7 @@ export class PortalService {
     await this.prisma.$transaction(async (tx) => {
       const res = await tx.maintenanceRequest.updateMany({ where: { id, status: r.status }, data: { status: S.PENDING_SUPERVISOR, rejectedByRep: false } });
       if (res.count === 0) throw new ConflictException('وضعیت درخواست تغییر کرد؛ دوباره باز کنید');
-      await tx.maintenanceEvent.create({ data: { requestId: id, actorId: actor.id, fromStatus: r.status, toStatus: S.PENDING_SUPERVISOR, note: 'ارسال مستقیم توسط دانشجو به سرپرست' } });
+      await tx.maintenanceEvent.create({ data: { requestId: id, actorId: actor.id, actorRole: actor.role, fromStatus: r.status, toStatus: S.PENDING_SUPERVISOR, note: 'ارسال مستقیم توسط دانشجو به سرپرست' } });
     });
     return { ok: true };
   }
@@ -165,8 +166,8 @@ export class PortalService {
 
       await tx.maintenanceEvent.createMany({
         data: [
-          ...dups.map((d) => ({ requestId: d.id, actorId: actor.id, fromStatus: S.PENDING_REP, toStatus: S.REJECTED, note: `ادغام شد در درخواست مشابه «${main.title}»` })),
-          { requestId: id, actorId: actor.id, fromStatus: S.PENDING_REP, toStatus: S.PENDING_REP, note: `ادغام ${dups.length} درخواست مشابه (${total} حامی)${dto.summary?.trim() ? ': ' + dto.summary.trim() : ''}` },
+          ...dups.map((d) => ({ requestId: d.id, actorId: actor.id, actorRole: actor.role, fromStatus: S.PENDING_REP, toStatus: S.REJECTED, note: `ادغام شد در درخواست مشابه «${main.title}»` })),
+          { requestId: id, actorId: actor.id, actorRole: actor.role, fromStatus: S.PENDING_REP, toStatus: S.PENDING_REP, note: `ادغام ${dups.length} درخواست مشابه (${total} حامی)${dto.summary?.trim() ? ': ' + dto.summary.trim() : ''}` },
         ],
       });
       return total;
@@ -181,7 +182,7 @@ export class PortalService {
     await this.prisma.$transaction(async (tx) => {
       const res = await tx.maintenanceRequest.updateMany({ where: { id, status: S.PENDING_REP }, data: { status: to, rejectedByRep: byRep } });
       if (res.count === 0) throw new ConflictException('درخواست قبلاً رسیدگی شده است');
-      await tx.maintenanceEvent.create({ data: { requestId: id, actorId: actor.id, fromStatus: S.PENDING_REP, toStatus: to, note: note(r.supporters) } });
+      await tx.maintenanceEvent.create({ data: { requestId: id, actorId: actor.id, actorRole: actor.role, fromStatus: S.PENDING_REP, toStatus: to, note: note(r.supporters) } });
     });
     await this.audit.log({ actor, action: byRep ? 'council.return' : 'council.forward', entity: 'MaintenanceRequest', entityId: id, universityId: r.universityId });
     return { ok: true };

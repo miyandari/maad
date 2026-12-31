@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/auth-user';
 import { isValidNationalId, toLatin } from '../common/national-id';
 import { normalizeMobile } from '../common/phone';
+import { transliteratePersianName } from './persian-name';
 import { inScope, requireDormitory, requireUniversity } from '../common/scope';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -27,10 +28,24 @@ const currentSelect = {
   },
 };
 
+
+type EnglishNamesJob = {
+  id: string;
+  universityId: string;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+  total: number | null;
+  processed: number;
+  generated: number;
+  skipped: number;
+  errors: number;
+  createdAt: string;
+  error?: string;
+};
 @Injectable()
 export class StudentsService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
+  private readonly englishNamesJobs = new Map<string, EnglishNamesJob>();
   /** In-memory cache of the active file-derived index; rebuilt lazily after process restart. */
   private readonly directoryCache = new Map<string, Record<string, Record<string, unknown>>>();
 
@@ -66,6 +81,8 @@ export class StudentsService {
       const s = await this.prisma.student.create({
         data: {
           ...dto,
+          firstNameEn: dto.firstNameEn === undefined ? transliteratePersianName(dto.firstName) : dto.firstNameEn?.trim() ?? null,
+          lastNameEn: dto.lastNameEn === undefined ? transliteratePersianName(dto.lastName) : dto.lastNameEn?.trim() ?? null,
           gender,
           nationalId: toLatin(dto.nationalId),
           phone: normalizeMobile(dto.phone) ?? dto.phone,
@@ -234,9 +251,15 @@ export class StudentsService {
       where: { id },
       data: {
         ...dto,
+        ...(dto.nationalId !== undefined ? { nationalId: toLatin(dto.nationalId) } : {}),
+        ...(dto.firstNameEn !== undefined ? { firstNameEn: dto.firstNameEn?.trim() ?? null } : {}),
+        ...(dto.lastNameEn !== undefined ? { lastNameEn: dto.lastNameEn?.trim() ?? null } : {}),
         ...(dto.phone ? { phone: normalizeMobile(dto.phone) ?? dto.phone } : {}),
         ...(dto.guardianPhone ? { guardianPhone: normalizeMobile(dto.guardianPhone) ?? dto.guardianPhone } : {}),
       },
+    }).catch((e: unknown) => {
+      if (isUnique(e)) throw new ConflictException('A student with this national ID already exists in your university');
+      throw e;
     });
     await this.audit.log({ actor, action: 'student.update', entity: 'Student', entityId: id, universityId: s.universityId, meta: { fields: Object.keys(dto) } });
     return updated;
@@ -515,11 +538,13 @@ export class StudentsService {
         { nationalId: { contains: toLatin(term) } }, { studentNumber: { contains: toLatin(term), mode: 'insensitive' } },
       ] } : {}) } },
       orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
-      select: { dormitoryId: true, kind: true, student: { select: { nationalId: true, studentNumber: true, firstName: true, lastName: true, phone: true, landline: true, major: true, degree: true, guardianPhone: true, status: true } }, room: { select: { number: true, capacity: true, building: { select: { name: true } } } }, bed: { select: { label: true } } },
+      select: { dormitoryId: true, kind: true, student: { select: { nationalId: true, studentNumber: true, firstName: true, lastName: true, firstNameEn: true, lastNameEn: true, phone: true, landline: true, major: true, degree: true, guardianPhone: true, status: true } }, room: { select: { number: true, capacity: true, building: { select: { name: true } } } }, bed: { select: { label: true } } },
     }) : [];
     const dormNames = new Map(dormitories.map(x => [x.id, x.name]));
-    const headers = ['نام و نام خانوادگی', 'کد ملی', 'شماره دانشجویی', 'شماره تلفن همراه', 'شماره تلفن ثابت', 'رشته', 'مقطع', 'شماره تلفن اولیا', 'خوابگاه', 'ساختمان', 'شماره اتاق', 'ظرفیت اتاق', 'تخت', 'وضعیت'];
+    const headers = ['نام و نام خانوادگی', 'نام انگلیسی', 'نام خانوادگی انگلیسی', 'کد ملی', 'شماره دانشجویی', 'شماره تلفن همراه', 'شماره تلفن ثابت', 'رشته', 'مقطع', 'شماره تلفن اولیا', 'خوابگاه', 'ساختمان', 'شماره اتاق', 'ظرفیت اتاق', 'تخت', 'وضعیت'];
     const rows = assignments.map(a => ({
+      "نام انگلیسی": a.student.firstNameEn ?? "",
+      "نام خانوادگی انگلیسی": a.student.lastNameEn ?? "",
       'نام و نام خانوادگی': `${a.student.firstName} ${a.student.lastName}`,
       'کد ملی': a.student.nationalId, 'شماره دانشجویی': a.student.studentNumber ?? '',
       'شماره تلفن همراه': a.student.phone ?? '', 'شماره تلفن ثابت': a.student.landline ?? '',
@@ -695,6 +720,104 @@ export class StudentsService {
     });
   }
 
+
+  startEnglishNamesBatch(actor: AuthUser) {
+    if (actor.role !== Role.SYSTEM_MANAGER) throw new ForbiddenException();
+    const universityId = requireUniversity(actor);
+    const id = randomUUID();
+
+    const job: EnglishNamesJob = {
+      id, universityId, status: 'RUNNING',
+      total: null, processed: 0, generated: 0, skipped: 0, errors: 0,
+      createdAt: new Date().toISOString(),
+    };
+
+    this.englishNamesJobs.set(id, job);
+    void this.runEnglishNamesBatch(id);
+
+    return { jobId: id, status: job.status };
+  }
+
+  englishNamesBatchStatus(actor: AuthUser, jobId: string) {
+    if (actor.role !== Role.SYSTEM_MANAGER) throw new ForbiddenException();
+    const universityId = requireUniversity(actor);
+    const job = this.englishNamesJobs.get(jobId);
+
+    if (!job || job.universityId !== universityId) {
+      throw new NotFoundException('Batch job not found');
+    }
+
+    return job;
+  }
+
+  private async runEnglishNamesBatch(jobId: string) {
+    const job = this.englishNamesJobs.get(jobId);
+    if (!job) return;
+
+    try {
+      job.total = await this.prisma.student.count({ where: { universityId: job.universityId } });
+      let cursor: string | undefined;
+
+      while (true) {
+        const students = await this.prisma.student.findMany({
+          where: {
+            universityId: job.universityId,
+            ...(cursor ? { id: { gt: cursor } } : {}),
+          },
+          select: {
+            id: true, firstName: true, lastName: true,
+            firstNameEn: true, lastNameEn: true,
+          },
+          orderBy: { id: 'asc' },
+          take: 50,
+        });
+
+        if (!students.length) break;
+
+        for (const student of students) {
+          try {
+            let changed = false;
+
+            if (!student.firstNameEn?.trim()) {
+              const value = transliteratePersianName(student.firstName);
+              if (value) {
+                const result = await this.prisma.student.updateMany({
+                  where: { id: student.id, universityId: job.universityId, firstNameEn: student.firstNameEn },
+                  data: { firstNameEn: value },
+                });
+                changed ||= result.count > 0;
+              }
+            }
+
+            if (!student.lastNameEn?.trim()) {
+              const value = transliteratePersianName(student.lastName);
+              if (value) {
+                const result = await this.prisma.student.updateMany({
+                  where: { id: student.id, universityId: job.universityId, lastNameEn: student.lastNameEn },
+                  data: { lastNameEn: value },
+                });
+                changed ||= result.count > 0;
+              }
+            }
+
+            if (changed) job.generated++;
+            else job.skipped++;
+          } catch {
+            job.errors++;
+          }
+
+          job.processed++;
+        }
+
+        cursor = students[students.length - 1].id;
+      }
+
+      job.status = 'COMPLETED';
+    } catch (error) {
+      job.status = 'FAILED';
+      job.error = error instanceof Error ? error.message : 'Unknown error';
+    }
+  }
   private mapUnique(e: unknown) {
     if (isUnique(e)) {
       const target = String(e.meta?.target ?? '');

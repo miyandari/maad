@@ -17,6 +17,7 @@ import { CounselingModule } from './counseling/counseling.module';
 import { DormReportsModule } from './dorm-reports/dorm-reports.module';
 import { GuestVisitsModule } from './guest-visits/guest-visits.module';
 import { HousingReferralsModule } from './housing-referrals/housing-referrals.module';
+import { HousingWaitlistModule } from './housing-waitlist/housing-waitlist.module';
 import { DisciplineModule } from './discipline/discipline.module';
 import { DormitoriesModule } from './dormitories/dormitories.module';
 import { HealthModule } from './health/health.module';
@@ -61,6 +62,7 @@ import { UsersModule } from './users/users.module';
     DormReportsModule,
     GuestVisitsModule,
     HousingReferralsModule,
+    HousingWaitlistModule,
     DisciplineModule,
     CounselingModule,
     MaintenanceModule,

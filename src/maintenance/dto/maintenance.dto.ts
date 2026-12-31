@@ -1,4 +1,5 @@
 import { MaintenanceStatus, RepairCategory, RequestKind } from '@prisma/client';
+import { PartialType } from '@nestjs/mapped-types';
 import { IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { PaginationDto } from '../../common/pagination.dto';
 
@@ -20,7 +21,7 @@ export class ListMaintenanceDto extends PaginationDto {
 
 export class ApproveMaintenanceDto {
   /** برآورد هزینه (ریال) */
-  @IsNumber() @Min(0) estimatedCost: number;
+  @IsOptional() @IsNumber() @Min(0) estimatedCost?: number;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 
@@ -37,4 +38,10 @@ export class AssignMaintenanceDto {
   /** Facilities staff for repairs, general-affairs staff for equipment. */
   @IsUUID() userId: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+export class UpdateMaintenanceDto extends PartialType(CreateMaintenanceDto) {}
+
+export class ReturnMaintenanceDto {
+  @IsString() @IsNotEmpty() @MaxLength(500) note: string;
 }

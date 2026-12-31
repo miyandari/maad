@@ -49,6 +49,15 @@ export class StudentsController {
     res.send(file.buffer);
   }
 
+  @Post('students/english-names/batch') @Roles(Role.SYSTEM_MANAGER)
+  startEnglishNamesBatch(@CurrentUser() u: AuthUser) {
+    return this.svc.startEnglishNamesBatch(u);
+  }
+
+  @Get('students/english-names/batch/:jobId') @Roles(Role.SYSTEM_MANAGER)
+  englishNamesBatchStatus(@CurrentUser() u: AuthUser, @Param('jobId') jobId: string) {
+    return this.svc.englishNamesBatchStatus(u, jobId);
+  }
   @Get('students/lookup') @Roles(...WRITERS)
   lookup(@CurrentUser() u: AuthUser, @Query() q: LookupStudentDto) { return this.svc.lookup(u, q.nationalId); }
 

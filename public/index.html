@@ -11,10 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ماد">
 <style>
+@font-face{font-family:Vazirmatn;src:url("/fonts/Vazirmatn-Variable.ttf") format("truetype");font-style:normal;font-weight:100 900;font-display:swap}
 :root{--bg:#eef3fa;--card:#fff;--ink:#1b2735;--mut:#6a778a;--line:#e5ecf5;--pri:#1e6fd9;--pri-d:#1858ae;--ok:#12805c;--bad:#c0392b;--warn:#b7791f;--sh:0 8px 26px rgba(15,40,90,.08)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:linear-gradient(180deg,#e3edfa 0,var(--bg) 360px) fixed;color:var(--ink);font:14px/1.75 "Segoe UI",Tahoma,system-ui,sans-serif}
+body{margin:0;background:linear-gradient(180deg,#e3edfa 0,var(--bg) 360px) fixed;color:var(--ink);font:14px/1.75 Vazirmatn,Tahoma,system-ui,sans-serif}
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 20px;color:#fff;background:radial-gradient(700px 200px at 90% -40%,#2f7de0 0,transparent 70%),linear-gradient(135deg,#0e2a55,#12202f);box-shadow:0 6px 22px rgba(10,25,60,.28)}
 header h1{font-size:18px;margin:0;flex:none;letter-spacing:.3px}
 .brand{display:flex;align-items:center;gap:10px;flex:1}
@@ -30,6 +31,14 @@ main{flex:1;min-width:0;animation:fade .3s ease both}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh)}
 .card h2,.card h3{margin:0 0 10px;font-size:15px}
 .card h3{font-size:14px}
+.fold-card{padding:0}
+.fold-card>summary{cursor:pointer;list-style:none;padding:12px 16px;font-weight:700;display:flex;align-items:center;gap:10px;border-radius:15px;background:linear-gradient(110deg,transparent,rgba(37,99,235,.10));transition:background .18s ease}
+.fold-card>summary::-webkit-details-marker{display:none}
+.fold-card>summary::before{content:"+";display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:50%;font-size:23px;line-height:1;color:#fff;background:#2563eb;box-shadow:0 2px 7px rgba(37,99,235,.32)}
+.fold-card>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.fold-card[open]>summary{margin-bottom:10px}
+.fold-card[open]>summary::before{content:"−"}
+.fold-card>.fold-content{padding:0 18px 16px;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .stat{background:linear-gradient(135deg,#f1f7ff,#fff);border:1px solid #dfeaf8;border-radius:14px;padding:11px 14px}
 .stat b{display:block;font-size:22px;line-height:1.5;background:linear-gradient(135deg,#2f7de0,#1858ae);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -148,15 +157,29 @@ a{color:var(--pri)}
 .login-foot{margin-top:18px;color:#98a4b3;font-size:12px;line-height:1.9}
 .spin{display:inline-block;width:16px;height:16px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:middle;margin-left:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.page-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:180px;padding:24px;color:var(--mut);text-align:center}
+.page-loading-ring{width:38px;height:38px;border:4px solid #dce8f7;border-top-color:var(--pri);border-radius:50%;animation:sp .8s linear infinite}
+@media (prefers-reduced-motion:reduce){.page-loading-ring{animation:none;border-top-width:6px}}
 .modal{max-width:660px}
 .modal .form{grid-template-columns:repeat(2,1fr)}
 .modal .form label:has(textarea),.modal .form label.chk,.modal .form>div:last-child{grid-column:1/-1}
 nav button.ng{display:flex;justify-content:space-between;align-items:center;font-weight:700}
-nav button.ng.cur{color:var(--pri)}
+nav button.ng.cur{color:var(--ink)}
 nav button.ng .ar{font-size:11px;color:var(--mut)}
 nav button.sub{padding-right:26px;font-size:13px}
 nav button.sub.hide{display:none}
 nav button.presence-emphasis{font-weight:800;border-top:1px solid var(--line);margin-top:8px;padding-top:11px}
+nav button.presence-action{font-weight:800;border:1px solid #16a34a;border-radius:10px;background:rgba(22,163,74,.12);margin:5px 0;padding:10px 12px}
+nav button.presence-action.is-present{border-color:#d97706;background:rgba(217,119,6,.14)}
+nav button.presence-action.on{outline:2px solid var(--pri);outline-offset:1px}
+.presence-nav-card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 2px 4px;background:rgba(100,116,139,.07)}
+.presence-nav-card.is-present{border-color:#16a34a;background:rgba(22,163,74,.09)}
+.presence-nav-card strong{display:block;font-size:14px;margin-bottom:6px}
+.presence-nav-status,.presence-nav-time{font-size:12px;color:var(--mut);margin:4px 0}
+.presence-nav-card.is-present .presence-nav-status{color:#15803d;font-weight:700}
+nav .presence-nav-card button.presence-action{margin:9px 0 3px;text-align:center}
+nav .presence-nav-card button:disabled{opacity:.55;cursor:wait}
+nav .presence-nav-card .presence-details{text-align:center;font-size:12px;color:var(--mut)}
 .jd.jd-sm{display:inline-block;width:170px}
 .jd.jd-md{display:inline-block;width:210px}
 .frow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px}
@@ -267,6 +290,7 @@ th.srt{cursor:pointer;user-select:none;white-space:nowrap}th.srt:hover{color:var
 <div id="bar"></div>
 <div id="app"></div>
 <div id="toast"></div>
+<script src="/persian-names.js"></script>
 <script>
 "use strict";
 /* ---------- tiny helpers ---------- */
@@ -464,7 +488,7 @@ const FA = {
   disciplineType: { DISTURBANCE: "ایجاد مزاحمت", FIGHT: "درگیری", STAFF_DISRESPECT: "بی‌احترامی به کارکنان", PROPERTY_DAMAGE: "تخریب اموال", CURFEW_VIOLATION: "نقض مقررات رفت‌وآمد", SMOKING: "استعمال دخانیات", OTHER: "سایر" },
   reportCat: { FOOD_RECEIPT: "دریافت غذا", FOOD_DELIVERY: "تحویل اقلام غذایی", OFFICIAL_VISIT: "حضور مسئولین", UNEXPECTED_BEHAVIOR: "رفتار غیرمنتظره", OTHER: "سایر" },
   followStatus: { OPEN: "بدون اقدام", IN_PROGRESS: "در حال اقدام", RESOLVED: "رفع‌شده" },
-  maintStatus: { PENDING_REP: "منتظر نماینده‌ی شورای صنفی", PENDING_SUPERVISOR: "منتظر تأیید سرپرست", SUBMITTED: "ثبت‌شده", APPROVED: "تأییدشده", REJECTED: "ردشده", IN_PROGRESS: "در حال اجرا", FIXED: "رفع‌شده (منتظر تأیید سرپرست)", CLOSED: "بسته‌شده" },
+  maintStatus: { PENDING_REP: "منتظر نماینده‌ی شورای صنفی", PENDING_SUPERVISOR: "منتظر تأیید سرپرست", SUBMITTED: "ثبت‌شده", RETURNED_TO_SUPERVISOR: "برگشت برای اصلاح سرپرست", APPROVED: "تأییدشده", REJECTED: "ردشده", IN_PROGRESS: "در حال اجرا", FIXED: "رفع‌شده (منتظر تأیید سرپرست)", CLOSED: "بسته‌شده" },
   repairCat: { BUILDING: "ساختمانی", MECHANICAL: "تأسیسات مکانیکی", ELECTRICAL: "برقی", COOLING_HEATING: "سرمایش و گرمایش" },
   kindReq: { REPAIR: "تعمیرات", EQUIPMENT: "تجهیزات" },
   checkStatus: { SUBMITTED: "منتظر تأیید سرپرست", APPROVED: "تأییدشده", REJECTED: "ردشده" },
@@ -793,6 +817,8 @@ function kebab(items) {
 }
 const tag = (text, kind = "") => h("span", { class: "tag " + kind }, text);
 const card = (title, ...kids) => h("div", { class: "card" }, title ? h("h2", {}, title) : null, ...kids);
+const foldCard = (title, ...kids) => h("details", { class: "card fold-card" },
+  h("summary", {}, title), h("div", { class: "fold-content" }, ...kids));
 const fullName = (o) => o ? `${o.firstName || ""} ${o.lastName || ""}`.trim() : "—";
 const act = (label, fn, cls = "") => h("button", { class: "btn sm " + cls, onclick: async (e) => { const done = busyButton(e.currentTarget); try { await fn(); } catch (err) { toast(err.message, "err"); } finally { done(); } } }, label);
 
@@ -887,7 +913,7 @@ async function pPlatformSms(box) {
 
 async function pUnis(box) {
   const unis = await api("GET", "/universities");
-  box.append(card("دانشگاه جدید", formEl([
+  box.append(foldCard("دانشگاه جدید", formEl([
     { name: "name", label: "نام دانشگاه", required: true },
     { name: "code", label: "کد (انگلیسی کوچک)", required: true, ltr: true, placeholder: "sample" },
   ], "ساخت دانشگاه", async (d) => { await api("POST", "/universities", d); toast("دانشگاه ساخته شد"); reload(); })));
@@ -923,6 +949,7 @@ function seniorAdminActions(u) {
     ["ویرایش اطلاعات", () => modal("ویرایش مدیر ارشد " + fullName(u), [
       { name: "firstName", label: "نام", required: true, value: u.firstName },
       { name: "lastName", label: "نام خانوادگی", required: true, value: u.lastName },
+
       { name: "username", label: "کد ملی (نام کاربری)", required: true, ltr: true, value: u.username },
       { name: "phone", label: "موبایل", ltr: true, value: u.phone || "" },
     ], "ذخیره", async (d) => {
@@ -1110,7 +1137,7 @@ async function pUsers(box) {
     fields.push({ name: "isStudentWorker", label: "کار دانشجویی (متصدی / رابط بهداشت)", type: "checkbox" });
     fields.push({ name: "workerPost", label: "پست کار دانشجویی", type: "select", placeholder: "—", options: opts("post") });
   }
-  box.append(card("کاربر جدید", formEl(fields, "ساخت کاربر", async (d) => {
+  box.append(foldCard("کاربر جدید", formEl(fields, "ساخت کاربر", async (d) => {
     if (!["ATTENDANT", "HEALTH_LIAISON"].includes(d.role)) { delete d.isStudentWorker; delete d.workerPost; }
     await api("POST", "/users", d);
     toast("کاربر ساخته شد"); reload();
@@ -1215,7 +1242,7 @@ function locationButton(form) {
 }
 async function pDorms(box) {
   const form = formEl(dormFields(), "ساخت خوابگاه", async (d) => { d.allowConcurrentAttendants = d.allowConcurrentAttendants === "true"; await api("POST", "/dormitories", d); toast("خوابگاه ساخته شد"); reload(); });
-  box.append(card("خوابگاه جدید", form, h("div", { style: "margin-top:10px" }, locationButton(form))));
+  box.append(foldCard("خوابگاه جدید", form, h("div", { style: "margin-top:10px" }, locationButton(form))));
   const list = await api("GET", "/dormitories?limit=100");
   const F = { gender: "", type: "" };
   const holder = h("div");
@@ -1271,7 +1298,7 @@ async function pVacancy(box) {
 async function pStructure(box) {
   const dormId = me.dormitoryId;
   if (!dormId) return box.append(card("", h("p", {}, "شما هنوز به خوابگاهی متصل نشده‌اید. از مدیر سیستم بخواهید شما را به خوابگاه وصل کند.")));
-  box.append(card("ساختمان جدید", formEl([{ name: "name", label: "نام ساختمان", required: true }], "ساخت ساختمان",
+  box.append(foldCard("ساختمان جدید", formEl([{ name: "name", label: "نام ساختمان", required: true }], "ساخت ساختمان",
     async (d) => { await api("POST", `/dormitories/${dormId}/buildings`, d); toast("ساختمان ساخته شد"); reload(); })));
   const blds = await api("GET", `/dormitories/${dormId}/buildings`);
   if (!blds.length) box.append(card("", h("p", { class: "muted" }, "هنوز ساختمانی تعریف نشده است.")));
@@ -1350,12 +1377,43 @@ async function placeModal(s) {
   form.elements.kind.addEventListener("change", () => refresh().catch((e) => toast(e.message, "err")));
   refresh();
 }
+
+
+﻿function bindStudentEnglishNames(form, student) {
+  for (const [persianKey, englishKey] of [["firstName", "firstNameEn"], ["lastName", "lastNameEn"]]) {
+    const persian = form.elements[persianKey];
+    const english = form.elements[englishKey];
+    // Existing values, including an explicitly cleared value, remain under user control.
+    let manual = !!student && student[englishKey] != null;
+    english.addEventListener("input", () => { manual = true; });
+    let lastProcessed = persian.value.trim();
+    persian.addEventListener("blur", () => {
+      const value = persian.value.trim();
+      if (value === lastProcessed) return;
+      lastProcessed = value;
+      if (!manual) english.value = transliteratePersianName(value);
+    });
+    form.addEventListener?.("submit", () => {
+      if (document.activeElement === persian) persian.blur();
+    }, true);
+  }
+  return form;
+}
+function collectStudentEnglishNames(data, form, student) {
+  for (const key of ["firstNameEn", "lastNameEn"]) {
+    const value = form.elements[key].value.trim();
+    if (student && value === (student[key] ?? "")) delete data[key];
+    else data[key] = value;
+  }
+}
 function studentFields(st) {
   const v = (k) => (st ? st[k] ?? "" : undefined);
   return [
-    ...(st ? [] : [{ name: "nationalId", label: "کد ملی", required: true, ltr: true }]),
+    ...(st ? (me.role === "DORM_SUPERVISOR" ? [{ name: "nationalId", label: "کد ملی", required: true, ltr: true, value: v("nationalId") }] : []) : [{ name: "nationalId", label: "کد ملی", required: true, ltr: true }]),
     { name: "firstName", label: "نام", required: true, value: v("firstName") },
     { name: "lastName", label: "نام خانوادگی", required: true, value: v("lastName") },
+    { name: "firstNameEn", label: "First name (English)", ltr: true, value: v("firstNameEn") },
+    { name: "lastNameEn", label: "Last name (English)", ltr: true, value: v("lastNameEn") },
     { name: "phone", label: "موبایل دانشجو", ltr: true, placeholder: "09123456789", value: v("phone") },
     { name: "degree", label: "مقطع", type: "select", placeholder: "—", options: [
       ...degreeOptions,
@@ -1464,10 +1522,11 @@ async function pStudentDirectory(box) {
 }
 
 async function pStudents(box) {
-  const newStudentForm = formEl(studentFields(), "ثبت دانشجو", async (d) => {
+  const newStudentForm = bindStudentEnglishNames(formEl(studentFields(), "ثبت دانشجو", async (d, form) => {
+    collectStudentEnglishNames(d, form);
     for (const key of ["phone", "guardianPhone"]) if (d[key] === "") delete d[key];
     await api("POST", "/students", d); toast("دانشجو ثبت شد"); reload();
-  });
+  }));
   const nationalIdInput = newStudentForm.elements.nationalId;
   if (nationalIdInput) nationalIdInput.addEventListener('blur', async () => {
     const nationalId = nationalIdInput.value.trim();
@@ -1482,13 +1541,16 @@ async function pStudents(box) {
           input.value = String(value).trim(); populated.push(key);
         }
       }
+      for (const key of ['firstName', 'lastName']) {
+        if (populated.includes(key)) newStudentForm.elements[key].dispatchEvent(new Event('blur'));
+      }
       toast(populated.length
         ? `اطلاعات مرجع پیدا شد؛ ${populated.length} فیلد تکمیل شد. لطفاً مشخصات را بررسی و در صورت نیاز اصلاح کنید.`
         : 'رکورد مرجع پیدا شد، اما اطلاعات قابل استفاده‌ای در آن ثبت نشده است؛ مشخصات را دستی تکمیل کنید.',
         populated.length ? 'ok' : 'warn');
     } catch (e) { if (e.status === 404) toast('این کد ملی در فهرست بارگذاری‌شده پیدا نشد؛ اطلاعات را دستی وارد کنید.', 'warn'); else toast(e.message, 'err'); }
   });
-  box.append(card("دانشجوی جدید", h("p", { class: "muted" }, "با واردکردن کد ملی، اطلاعات فهرست مرجع جستجو می‌شود. مشخصات را بررسی و در صورت نیاز اصلاح کنید؛ سپس ثبت نهایی را انجام دهید. جنسیت دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."), newStudentForm));
+  box.append(foldCard("دانشجوی جدید", h("p", { class: "muted" }, "با واردکردن کد ملی، اطلاعات فهرست مرجع جستجو می‌شود. مشخصات را بررسی و در صورت نیاز اصلاح کنید؛ سپس ثبت نهایی را انجام دهید. جنسیت دانشجو خودکار از نوع خوابگاه شما تعیین می‌شود."), newStudentForm));
 
   const housingFilter = h("select", { class: "input", style: "max-width:260px" },
     ...[
@@ -1509,16 +1571,20 @@ async function pStudents(box) {
       { h: "جایگاه", f: (s) => s.current ? `${s.current.room.building.name} / ${s.current.room.number}${s.current.bed ? " / تخت " + s.current.bed.label : ""} (${t("kind", s.current.kind)})` : "—" },
       { h: "", f: (s) => {
         const housed = ["RESIDENT", "ON_LEAVE"].includes(s.status);
-        return [
-          act("ویرایش", () => modal("ویرایش " + fullName(s), studentFields(s), "ذخیره", async (d) => {
+        const actions = [
+          ["ویرایش", () => bindStudentEnglishNames(modal("ویرایش " + fullName(s), studentFields(s), "ذخیره", async (d, form) => {
+            collectStudentEnglishNames(d, form, s);
             for (const key of ["phone", "guardianPhone"]) if (d[key] === "") delete d[key];
             await api("PATCH", `/students/${s.id}`, d); toast("ذخیره شد"); reload();
-          })),
-          act(housed ? "جابجایی" : "اسکان", () => placeModal(s)),
-          housed ? act("تسویه", async () => { if (confirm("تسویه‌ی این دانشجو انجام شود؟")) { await api("POST", `/students/${s.id}/checkout`, {}); reload(); } }, "bad") : null,
-          s.status === "RESIDENT" ? act("مرخصی", async () => { await api("POST", `/students/${s.id}/leave`, {}); reload(); }, "warn") : null,
-          s.status === "ON_LEAVE" ? act("بازگشت", async () => { await api("POST", `/students/${s.id}/return`); reload(); }, "ok") : null,
-        ];
+          }), s)],
+          [housed ? "جابجایی" : "اسکان", () => placeModal(s)],
+          housed ? ["تسویه", async () => { if (confirm("تسویه‌ی این دانشجو انجام شود؟")) { await api("POST", `/students/${s.id}/checkout`, {}); reload(); } }, "bad"] : null,
+          s.status === "RESIDENT" ? ["مرخصی", async () => { await api("POST", `/students/${s.id}/leave`, {}); reload(); }, "warn"] : null,
+          s.status === "ON_LEAVE" ? ["بازگشت", async () => { await api("POST", `/students/${s.id}/return`); reload(); }, "ok"] : null,
+        ].filter(Boolean);
+        return me.role === "DORM_SUPERVISOR"
+          ? kebab(actions)
+          : actions.map(([label, fn, cls]) => act(label, fn, cls));
       } },
     ], students, "دانشجویی با این فیلتر پیدا نشد."));
   };
@@ -1541,6 +1607,32 @@ async function pStudents(box) {
       draw(students, total);
     } catch (e) { count.textContent = "دریافت فهرست ناموفق بود."; results.replaceChildren(h("p", { class: "error" }, e.message)); }
   };
+
+  if (me.role === "SYSTEM_MANAGER") {
+    const batchStatus = h("p", { class: "muted" }, "");
+    const progress = englishNamesProgress();
+    const batchButton = act("تولید نام انگلیسی دانشجویان قبلی", async () => {
+      progress.reset();
+      batchStatus.textContent = "شروع پردازش...";
+      const started = await api("POST", "/students/english-names/batch", {});
+      let job;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        job = await api("GET", `/students/english-names/batch/${started.jobId}`);
+        progress.update(job);
+        batchStatus.textContent =
+          `وضعیت: ${job.status} | بررسی‌شده: ${num(job.processed)} | تولیدشده: ${num(job.generated)} | ردشده: ${num(job.skipped)} | خطا: ${num(job.errors)}`;
+      } while (job.status === "RUNNING");
+
+      toast(job.status === "COMPLETED" ? "تولید نام‌های انگلیسی پایان یافت." : "پردازش با خطا متوقف شد.", job.status === "COMPLETED" ? "ok" : "err");
+    }, "ghost");
+
+    box.append(card("تولید نام انگلیسی دانشجویان",
+      h("p", { class: "muted" }, "فقط نام‌های انگلیسی خالی تکمیل می‌شوند و اطلاعاتی که قبلاً دستی وارد شده‌اند تغییر نمی‌کنند."),
+      h("div", { class: "row", style: "align-items:center;flex-wrap:wrap" }, batchButton),
+      progress.element, batchStatus
+    ));
+  }
   housingFilter.addEventListener("change", load);
   box.append(card("دانشجویان",
     h("div", { class: "row", style: "align-items:center;flex-wrap:wrap" }, h("label", {}, "فیلتر وضعیت اسکان:"), housingFilter),
@@ -1548,6 +1640,55 @@ async function pStudents(box) {
   await load();
 }
 
+function englishNamesProgress() {
+  const bar = h("progress", { max: 100, "aria-label": "پیشرفت پردازش نام انگلیسی", style: "width:100%;height:18px" });
+  const label = h("p", { class: "muted", "aria-live": "polite" }, "آماده");
+  const element = h("div", {}, bar, label);
+  const reset = () => {
+    bar.removeAttribute("value");
+    label.textContent = "در حال محاسبه تعداد دانشجویان...";
+  };
+  const update = job => {
+    if (job.total == null) { reset(); return; }
+    const percent = job.total ? Math.min(100, Math.floor(job.processed * 100 / job.total)) : 0;
+    const value = job.status === "COMPLETED" ? 100 : percent;
+    bar.value = value;
+    label.textContent = `${num(value)}٪ | ${num(job.processed)} از ${num(job.total)} دانشجو`;
+  };
+  return { element, reset, update };
+}
+async function pEnglishNamesBatch(box) {
+  const batchStatus = h("p", { class: "muted" }, "");
+  const progress = englishNamesProgress();
+  const batchButton = act("شروع تولید نام انگلیسی", async () => {
+    batchButton.disabled = true;
+    progress.reset();
+    try {
+      batchStatus.textContent = "شروع پردازش...";
+      const started = await api("POST", "/students/english-names/batch", {});
+      let job;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        job = await api("GET", `/students/english-names/batch/${started.jobId}`);
+        progress.update(job);
+        batchStatus.textContent =
+          `وضعیت: ${job.status} | بررسی‌شده: ${num(job.processed)} | تولیدشده: ${num(job.generated)} | ردشده: ${num(job.skipped)} | خطا: ${num(job.errors)}`;
+      } while (job.status === "RUNNING");
+      toast(job.status === "COMPLETED" ? "تولید نام‌های انگلیسی پایان یافت." : "پردازش با خطا متوقف شد.", job.status === "COMPLETED" ? "ok" : "err");
+    } catch (e) {
+      batchStatus.textContent = e.message;
+      toast("اجرای پردازش ناموفق بود.", "err");
+    } finally {
+      batchButton.disabled = false;
+    }
+  }, "ghost");
+
+  box.append(card("اعمال کلی نام انگلیسی",
+    h("p", { class: "muted" }, "فقط نام و نام خانوادگی انگلیسی خالی تکمیل می‌شوند. مقادیر انگلیسی موجود یا واردشده به‌صورت دستی تغییر نمی‌کنند."),
+    h("div", { class: "row", style: "align-items:center;flex-wrap:wrap" }, batchButton),
+    progress.element, batchStatus
+  ));
+}
 async function pAttendance(box) {
   if (!me.dormitoryId) return box.append(card("", h("p", {}, "به خوابگاهی متصل نشده‌اید.")));
   if (me.role === "DORM_SUPERVISOR") {
@@ -1567,6 +1708,16 @@ async function pAttendance(box) {
     const path = `/dormitories/${me.dormitoryId}/attendance${dateIn.value ? "?date=" + dateIn.value : ""}`;
     const r = await api("GET", path);
     if (!dateIn.value) dateIn.value = r.date;
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const age = Math.round((Date.parse(today) - Date.parse(r.date)) / 86400000);
+    const viewOnly = age > (me.role === "DORM_SUPERVISOR" ? 1 : 3);
+    if (viewOnly) {
+      area.append(h("p", { class: "muted" }, "سابقه این روز فقط قابل مشاهده است."),
+        table([{ h: "نام", f: fullName }, { h: "ساختمان / اتاق", f: i => `${i.building} / ${i.room}` },
+          { h: "وضعیت", f: i => i.status ? t("att", i.status) : "ثبت‌نشده" },
+          { h: "یادداشت", f: i => i.note || "—" }], r.items, "سابقه‌ای برای این روز یافت نشد."));
+      return;
+    }
     const shownItems = r.items.filter((i) => viewFilter.value === "ALL" || viewFilter.value === "ALL_RESIDENTS" || (viewFilter.value === "BED" && i.kind === "BED") || (viewFilter.value === "BED_FLOOR" && ["BED", "FLOOR"].includes(i.kind)));
     const marks = new Map(shownItems.filter((i) => i.status).map((i) => [i.studentId, i.status]));
     const btns = new Map();
@@ -1649,8 +1800,20 @@ async function pAttendView(box) {
   await load();
 }
 
+async function showDormReport(id) {
+  const r = await api("GET", `/reports/dormitory/${id}`);
+  const text = (label, value) => h("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere" }, h("b", {}, label + " "), value ?? "—");
+  showInfo(r.title, text("نوع", t("reportCat", r.category)), text("زمان رویداد", fmt(r.occurredAt)),
+    text("ثبت‌کننده", fullName(r.author)), text("وضعیت", t("reportStatus", r.status)),
+    r.mealType ? text("وعده", t("meal", r.mealType)) : null,
+    r.quantity != null ? text("تعداد", num(r.quantity)) : null,
+    r.visitorName ? text("نام بازدیدکننده", r.visitorName) : null,
+    text("شرح کامل", r.description || "—"), r.reviewNote ? text("یادداشت سرپرست", r.reviewNote) : null,
+    r.reviewedAt ? text("زمان بازبینی", fmt(r.reviewedAt)) : null);
+}
 async function pEscalated(box) {
   const r = await api("GET", "/reports/dormitory?limit=100");
+  let page = 1;
   const filter = h("select", { style: "max-width:200px" }, h("option", { value: "week" }, "هفته اخیر"), h("option", { value: "all" }, "همه"));
   const area = h("div");
   const draw = () => {
@@ -1662,7 +1825,12 @@ async function pEscalated(box) {
       { h: "نوع", f: (x) => t("reportCat", x.category) }, { h: "عنوان", f: (x) => x.title },
       { h: "شرح", f: (x) => h("span", { title: x.description || "" }, (x.description || "—").slice(0, 60)) },
       { h: "ثبت‌کننده", f: (x) => fullName(x.author) }, { h: "یادداشت سرپرست", f: (x) => x.reviewNote || "—" },
-    ], rows, "گزارش ارجاعی‌ای وجود ندارد."));
+      { h: "", f: x => act("مشاهده متن کامل", () => showDormReport(x.id), "ghost") },
+    ], rows, "گزارشی یافت نشد."));
+    if (r.items.length < r.total) area.append(act("گزارش‌های قدیمی‌تر", async () => {
+      const next = await api("GET", `/reports/dormitory?limit=100&page=${page + 1}`);
+      page++; r.items.push(...next.items); r.total = next.total; draw();
+    }, "ghost"));
   };
   filter.addEventListener("change", draw);
   box.append(card("گزارش‌های ارجاعی سرپرستان", h("div", { class: "row", style: "margin-bottom:10px" }, h("label", {}, "بازه: "), filter), area));
@@ -1699,7 +1867,7 @@ async function pReferrals(box) {
   const psychs = me.role === "COUNSELING" ? (await api("GET", "/users?role=PSYCHOLOGIST&limit=100")).items.filter((u) => u.isActive) : [];
   if (canCreate) {
     const students = (await api("GET", "/students?limit=100&status=RESIDENT")).items;
-    box.append(card("ارجاع جدید به اداره مشاوره", formEl([
+    box.append(foldCard("ارجاع جدید به اداره مشاوره", formEl([
       { name: "studentId", label: "دانشجو", type: "select", required: true, placeholder: "انتخاب", options: students.map((x) => ({ value: x.id, label: fullName(x) })) },
       { name: "concernType", label: "نوع نگرانی", type: "select", required: true, options: opts("concern") },
       { name: "urgency", label: "فوریت", type: "select", options: opts("urgency") },
@@ -2032,7 +2200,8 @@ function printGuestLetter(x) {
   const visit = new Intl.DateTimeFormat("fa-IR", { dateStyle: "long", timeStyle: "short" }).format(new Date(x.visitAt));
   const logo = "https://thumb.wikimedia.org/wikipedia/fa/thumb/9/93/Zums_logo.jpg/250px-Zums_logo.jpg?utm_source=fa.wikipedia.org&utm_campaign=parser&utm_content=thumbnail";
   w.document.write(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>فرم معرفی نامه معرفی میهمان</title><style>
-    @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Tahoma,"B Nazanin",Arial,sans-serif;direction:rtl;line-height:1.55;color:#111;margin:0;font-size:11px}
+    @font-face{font-family:Vazirmatn;src:url("${location.origin}/fonts/Vazirmatn-Variable.ttf") format("truetype");font-weight:100 900}
+    @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Vazirmatn,Tahoma,Arial,sans-serif;direction:rtl;line-height:1.55;color:#111;margin:0;font-size:11px}
     .head{display:grid;grid-template-columns:92px 1fr 92px;align-items:center;border-bottom:1px solid #555;padding-bottom:9px}.logo{width:82px;height:82px;object-fit:contain;justify-self:start}.headtext{text-align:center;font-size:13px;font-weight:600;line-height:1.8}.date{text-align:left;font-size:10px;color:#444;align-self:start;padding-top:4px}
     h1{text-align:center;font-size:15px;margin:17px 0 15px;font-weight:700}.to{text-align:right;margin:10px 0}.intro{margin:12px 0;text-align:justify}.details{border:1px solid #999;padding:10px 12px;margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.item{display:flex;gap:7px;align-items:baseline;border-bottom:1px solid #e1e1e1;padding:5px 2px;min-width:0}.item b{white-space:nowrap;font-weight:600}.item span{overflow-wrap:anywhere}.wide{grid-column:1/-1}.closing{margin-top:13px;text-align:justify}.sign{display:flex;justify-content:space-between;margin-top:45px;font-size:11px}.sign div{width:45%;text-align:center;line-height:2}.foot{margin-top:18px;border-top:1px solid #bbb;padding-top:5px;text-align:center;color:#555;font-size:9px}
     @media print{body{font-size:10.5px}.head{break-inside:avoid}.details{break-inside:avoid}.sign{break-inside:avoid}}
@@ -2103,6 +2272,100 @@ async function pGuestVisits(box) {
   await draw();
 }
 
+const waitPriority = { NORMAL: "عادی", HIGH: "بالا", URGENT: "فوری" };
+const waitStatus = { WAITING: "در انتظار ظرفیت", CONTACTED: "تماس گرفته شد", AWAITING_VISIT: "در انتظار مراجعه", NO_ANSWER: "عدم پاسخ", REFERRED: "معرفی صادر شد", HOUSED: "اسکان انجام شد", WITHDRAWN: "انصراف" };
+const waitOptions = obj => Object.entries(obj).map(([value, label]) => ({ value, label }));
+function waitFields(row = {}) {
+  const v = key => row?.[key] ?? "";
+  return [
+    { name: "nationalId", label: "کد ملی", required: true, ltr: true, value: v("nationalId") },
+    { name: "firstName", label: "نام", required: true, value: v("firstName") },
+    { name: "lastName", label: "نام خانوادگی", required: true, value: v("lastName") },
+    { name: "firstNameEn", label: "نام انگلیسی", ltr: true, value: v("firstNameEn") },
+    { name: "lastNameEn", label: "نام خانوادگی انگلیسی", ltr: true, value: v("lastNameEn") },
+    { name: "phone", label: "موبایل", required: true, ltr: true, value: v("phone") },
+    { name: "gender", label: "جنسیت", type: "select", required: true, placeholder: "انتخاب", options: waitOptions({ MALE: "مرد", FEMALE: "زن" }), value: v("gender") },
+    { name: "studentNumber", label: "شماره دانشجویی", ltr: true, value: v("studentNumber") },
+    { name: "major", label: "رشته", value: v("major") },
+    { name: "degree", label: "مقطع", type: "select", placeholder: "—", options: degreeOptions, value: v("degree") },
+    { name: "priority", label: "اولویت", type: "select", required: true, options: waitOptions(waitPriority), value: row?.priority || "NORMAL" },
+    { name: "score", label: "امتیاز", type: "number", min: 0, step: "any", value: v("score") },
+    { name: "referrerName", label: "نام معرف", value: v("referrerName") },
+    { name: "referrerTitle", label: "سمت معرف", value: v("referrerTitle") },
+    { name: "referrerPhone", label: "تلفن معرف", ltr: true, value: v("referrerPhone") },
+    { name: "reason", label: "دلیل درخواست", type: "textarea", value: v("reason") },
+    { name: "managerNote", label: "یادداشت مدیر", type: "textarea", value: v("managerNote") },
+  ];
+}
+async function pHousingWaitlist(box) {
+  const filters = h("div", { class: "row", style: "margin-bottom:12px" });
+  const search = h("input", { placeholder: "نام، کد ملی یا شماره دانشجویی", style: "max-width:240px" });
+  const select = (label, options) => h("select", { "aria-label": label, style: "max-width:170px" },
+    h("option", { value: "" }, label), options.map(o => h("option", { value: o.value }, o.label)));
+  const gender = select("همه جنسیت‌ها", waitOptions({ MALE: "مرد", FEMALE: "زن" }));
+  const priority = select("همه اولویت‌ها", waitOptions(waitPriority));
+  const status = select("همه وضعیت‌ها", waitOptions(waitStatus));
+  const degree = select("همه مقاطع", degreeOptions);
+  const referrer = select("همه معرف‌ها", waitOptions({ yes: "دارای معرف", no: "بدون معرف" }));
+  const sort = select("مرتب‌سازی پیش‌فرض", waitOptions({ priority: "اولویت", score: "امتیاز", date: "قدیمی‌تر" }));
+  const min = h("input", { type: "number", min: 0, placeholder: "حداقل امتیاز", style: "max-width:120px" });
+  const max = h("input", { type: "number", min: 0, placeholder: "حداکثر امتیاز", style: "max-width:120px" });
+  const area = h("div");
+  let page = 1;
+  const load = async () => {
+    const q = new URLSearchParams({ page: String(page), limit: "50" });
+    for (const [key, el] of Object.entries({ q: search, gender, priority, status, degree, referrer, sort, minScore: min, maxScore: max }))
+      if (el.value) q.set(key, el.value.trim());
+    const res = await api("GET", "/housing-waitlist?" + q);
+    area.replaceChildren(table([
+      { h: "نام", f: fullName }, { h: "کد ملی", f: x => x.nationalId }, { h: "جنسیت", f: x => t("gender", x.gender) },
+      { h: "تلفن", f: x => x.phone }, { h: "اولویت", f: x => waitPriority[x.priority] },
+      { h: "امتیاز", f: x => x.score == null ? "—" : num(x.score) }, { h: "معرف", f: x => x.referrerName || "—" },
+      { h: "تاریخ ثبت", f: x => fmtDay(x.createdAt) }, { h: "وضعیت", f: x => waitStatus[x.status] },
+      { h: "اقدام", f: x => {
+        const actions = [["جزئیات و تماس‌ها", async () => {
+          const row = await api("GET", `/housing-waitlist/${x.id}`);
+          showInfo(fullName(row), h("p", {}, "تلفن " + row.phone), h("p", { style: "white-space:pre-wrap" }, row.reason || "—"),
+            h("p", { style: "white-space:pre-wrap" }, row.managerNote || ""), h("h3", {}, "تاریخچه تماس"),
+            table([{ h: "زمان", f: c => fmt(c.createdAt) }, { h: "نتیجه", f: c => waitStatus[c.outcome] }, { h: "یادداشت", f: c => c.note }], row.contacts, "تماسی ثبت نشده است."));
+        }]];
+        if (!["REFERRED", "HOUSED"].includes(x.status)) {
+          actions.push(["ویرایش", () => edit(x)]);
+          actions.push(["ثبت پیگیری", () => modal("ثبت نتیجه پیگیری", [
+            { name: "outcome", label: "نتیجه", type: "select", required: true, options: waitOptions(Object.fromEntries(Object.entries(waitStatus).filter(([k]) => !["REFERRED", "HOUSED"].includes(k)))) },
+            { name: "note", label: "شرح تماس", type: "textarea", required: true },
+          ], "ثبت", async d => { await api("POST", `/housing-waitlist/${x.id}/contacts`, d); await load(); })]);
+          if (x.status !== "WITHDRAWN") actions.push(["صدور معرفی‌نامه", async () => {
+            const dorms = (await api("GET", "/dormitories?limit=100")).items.filter(d => d.isActive && d.gender === x.gender);
+            if (!dorms.length) throw new Error("خوابگاه متناسب پیدا نشد");
+            modal("صدور معرفی‌نامه", [{ name: "dormitoryId", label: "خوابگاه مقصد", type: "select", required: true, placeholder: "انتخاب", options: dorms.map(d => ({ value: d.id, label: d.name })) },
+              { name: "note", label: "توضیح", type: "textarea" }], "صدور", async d => {
+              await api("POST", `/housing-waitlist/${x.id}/issue`, d); toast("معرفی‌نامه صادر شد"); await load();
+            });
+          }]);
+        }
+        return kebab(actions);
+      } },
+    ], res.items, "متقاضی پیدا نشد."), h("div", { class: "row", style: "margin-top:10px" },
+      h("span", { class: "muted" }, `صفحه ${num(page)} از ${num(Math.max(1, Math.ceil(res.total / 50)))} · ${num(res.total)} متقاضی`),
+      page > 1 ? act("قبلی", async () => { page--; await load(); }, "ghost") : null,
+      page * 50 < res.total ? act("بعدی", async () => { page++; await load(); }, "ghost") : null));
+  };
+  const edit = row => {
+    const form = bindStudentEnglishNames(modal(row ? "ویرایش متقاضی" : "ثبت متقاضی", waitFields(row), "ذخیره", async (d, f) => {
+      collectStudentEnglishNames(d, f, row);
+      if (row) for (const key of ["studentNumber", "major", "degree", "score", "referrerName", "referrerTitle", "referrerPhone", "reason", "managerNote"])
+        if (!f.elements[key].value.trim()) d[key] = null;
+      await api(row ? "PATCH" : "POST", row ? `/housing-waitlist/${row.id}` : "/housing-waitlist", d);
+      toast("اطلاعات ذخیره شد"); await load();
+    }), row);
+    return form;
+  };
+  filters.append(search, gender, priority, status, degree, referrer, sort, min, max,
+    act("جست‌وجو", async () => { page = 1; await load(); }, "ghost"));
+  box.append(card("لیست انتظار اسکان", act("ثبت متقاضی", () => edit(null))), card("فیلتر متقاضیان", filters, area));
+  await load();
+}
 async function pHousingReferrals(box) {
   const manager = me.role === "SYSTEM_MANAGER";
   const holder = h("div");
@@ -2360,6 +2623,10 @@ async function pLateArrivals(box) {
 /* ---------- shift activity: evidence from the attendants' own work ---------- */
 async function pShiftActivity(box) {
   const isMgr = me.role !== "DORM_SUPERVISOR";
+  const localInput = (v) => {
+    const d = new Date(new Date(v).getTime() + 210 * 60000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}T${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")}`;
+  };
   const dorms = isMgr ? (await api("GET", "/dormitories?limit=100")).items : [];
   const day = (o) => new Date(Date.now() + o * 86400000).toISOString().slice(0, 10);
   const fromIn = jdate(day(-6)), toIn = jdate(day(0));
@@ -2408,7 +2675,7 @@ async function pShiftActivity(box) {
     h("p", { class: "muted" }, "این ثبت فقط توسط مدیر سیستم یا سرپرست انجام می‌شود و نام ثبت‌کننده، زمان ثبت و دلیل در سابقه ممیزی نگهداری می‌شود."),
     act("ثبت حضور دستی", () => modal("ثبت دستی حضور", [
       { name: "userId", label: "کارمند", type: "select", required: true, options: manualUsers.map(u => ({ value: u.id, label: fullName(u) })) },
-      ...(!supervisor ? [{ name: "dormitoryId", label: "خوابگاه", type: "select", required: true, options: dorms.map(d => ({ value: d.id, label: d.name })) }] : []),
+      ...(isMgr ? [{ name: "dormitoryId", label: "خوابگاه", type: "select", required: true, options: dorms.map(d => ({ value: d.id, label: d.name })) }] : []),
       { name: "checkInAt", label: "زمان ورود واقعی", type: "datetime-local", required: true },
       { name: "checkOutAt", label: "زمان خروج واقعی", type: "datetime-local", required: true },
       { name: "reason", label: "دلیل ثبت دستی", type: "textarea", required: true },
@@ -2436,14 +2703,14 @@ async function pPsychPresence(box) {
         const qrToken = await scanAttendanceQr(); if (!qrToken) return;
         const loc = await getFreshFix();
         await api("POST", "/presence/check-out", { qrToken, clientTime: new Date().toISOString(), location: loc });
-        toast("خروج با موفقیت ثبت شد"); reload();
+        toast("خروج با موفقیت ثبت شد"); await refreshPresenceNav(); reload();
       }, "warn"))
       : h("div", { class: "row" }, sel, act("اعلام حضور و اسکن QR", async () => {
         if (!sel.value) throw new Error("خوابگاه را انتخاب کنید");
         const qrToken = await scanAttendanceQr(); if (!qrToken) return;
         const loc = await getFreshFix(); const now = new Date().toISOString();
         await api("POST", "/presence/check-in", { dormitoryId: sel.value, qrToken, clientTime: now, location: loc });
-        toast("حضور با موفقیت ثبت شد"); reload();
+        toast("حضور با موفقیت ثبت شد"); await refreshPresenceNav(); reload();
       }, "ok"))));
   await visitsCard(box, "برنامه‌ی من در ۱۴ روز آینده");
 }
@@ -2529,8 +2796,32 @@ function loadScriptOnce(src, globalName) {
     document.head.append(script);
   });
 }
+function requestQrCamera() {
+  return new Promise(resolve => {
+    const overlay = h("div", { class: "overlay" });
+    const message = h("p", { class: "muted", "aria-live": "polite" }, "برای اسکن، اجازه استفاده از دوربین را در پنجره مرورگر تأیید کنید.");
+    const finish = allowed => { overlay.remove(); resolve(allowed); };
+    const allow = h("button", { class: "btn", type: "button", onclick: async () => {
+      allow.disabled = true;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("دوربین در این محیط در دسترس نیست.");
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        stream.getTracks().forEach(track => track.stop());
+        finish(true);
+      } catch (e) {
+        message.textContent = e.name === "NotAllowedError"
+          ? "دسترسی دوربین رد شده است. اجازه دوربین را در تنظیمات همین سایت در مرورگر فعال کنید و دوباره تلاش کنید."
+          : "دوربین در دسترس نیست. اتصال دوربین و بسته نبودن آن توسط برنامه دیگر را بررسی کنید.";
+      } finally { allow.disabled = false; }
+    } }, "درخواست دسترسی دوربین");
+    overlay.append(h("div", { class: "modal" }, h("h3", {}, "اجازه استفاده از دوربین"), message,
+      h("div", { class: "row" }, allow, h("button", { class: "btn ghost", type: "button", onclick: () => finish(false) }, "انصراف"))));
+    document.body.append(overlay);
+  });
+}
 async function scanAttendanceQr() {
   if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") throw new Error("برای استفاده از دوربین، نسخه وب باید با HTTPS باز شود.");
+  if (!await requestQrCamera()) return null;
   await loadScriptOnce("/vendor/html5-qrcode/html5-qrcode.min.js", "Html5Qrcode");
   return new Promise((resolve, reject) => {
     const overlay = h("div", { class: "overlay" });
@@ -2594,7 +2885,7 @@ function printDormitoryQr(name, holder) {
   const safeName = String(name).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   const w = window.open("", "_blank", "width=700,height=800");
   if (!w) return toast("اجازه بازشدن پنجره چاپ را به مرورگر بدهید", "err");
-  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>QR حضور ${safeName}</title><style>body{font-family:Tahoma,Arial;text-align:center;padding:35px}img{width:360px;height:360px;image-rendering:pixelated}.hint{font-size:14px;color:#444;margin-top:24px}
+  w.document.write(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>QR حضور ${safeName}</title><style>@font-face{font-family:Vazirmatn;src:url("${location.origin}/fonts/Vazirmatn-Variable.ttf") format("truetype");font-weight:100 900}body{font-family:Vazirmatn,Tahoma,Arial;text-align:center;padding:35px}img{width:360px;height:360px;image-rendering:pixelated}.hint{font-size:14px;color:#444;margin-top:24px}
 .sms-settings .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:14px 0}
 .sms-settings .field{display:flex;flex-direction:column;gap:7px;min-width:0;font-weight:600}
 .sms-settings .field input,.sms-settings .field select{width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font:inherit}
@@ -2614,13 +2905,13 @@ async function pPresence(box) {
         const qrToken = await scanAttendanceQr(); if (!qrToken) return;
         const location = await getFreshFix();
         await api("POST", "/presence/check-out", { qrToken, location, clientTime: new Date().toISOString(), ...(outNote.value.trim() ? { handoverNote: outNote.value.trim() } : {}) });
-        toast("خروج با موفقیت ثبت شد"); reload();
+        toast("خروج با موفقیت ثبت شد"); await refreshPresenceNav(); reload();
       }, "warn"))
       : h("div", {}, me.role === "ATTENDANT" ? note : null, act("اعلام حضور و اسکن QR", async () => {
           const qrToken = await scanAttendanceQr(); if (!qrToken) return;
           const location = await getFreshFix(); const now = new Date().toISOString();
           await api("POST", "/presence/check-in", { qrToken, location, clientTime: now, ...(note.value.trim() ? { handoverNote: note.value.trim() } : {}) });
-          toast("حضور با موفقیت ثبت شد"); reload();
+          toast("حضور با موفقیت ثبت شد"); await refreshPresenceNav(); reload();
         }, "ok"))));
 }
 
@@ -2653,20 +2944,29 @@ async function pReports(box) {
   draw();
 
   const list = await api("GET", "/reports/dormitory?limit=50");
+  let page = 1;
+  const reportArea = h("div");
   const supervisor = me.role === "DORM_SUPERVISOR";
-  box.append(card("دفتر گزارشات خوابگاه", table([
+  const drawReports = () => {
+    reportArea.replaceChildren(table([
     { h: "زمان", f: (r) => fmt(r.occurredAt) }, { h: "نوع", f: (r) => t("reportCat", r.category) }, { h: "عنوان", f: (r) => r.title },
     { h: "جزئیات", f: (r) => h("span", { title: r.description || "" }, [r.mealType ? t("meal", r.mealType) : "", r.quantity != null ? " × " + num(r.quantity) : "", r.visitorName || "", r.description ? " " + r.description.slice(0, 40) : ""].join("") || "—") },
     { h: "ثبت‌کننده", f: (r) => fullName(r.author) },
     { h: "وضعیت", f: (r) => tag(t("reportStatus", r.status), r.status === "ESCALATED" ? "warn" : r.status === "REVIEWED" ? "ok" : "") },
     { h: "", f: (r) => {
-      if (!supervisor) return null;
-      const p = [];
-      if (r.status === "SUBMITTED") p.push(act("بازبینی", () => modal("بازبینی گزارش", [{ name: "note", label: "یادداشت (اختیاری)", type: "textarea" }], "ثبت", async (d) => { await api("POST", `/reports/dormitory/${r.id}/review`, d); reload(); }), "ok"));
-      if (r.status !== "ESCALATED") p.push(act("ارجاع به مدیر سیستم", () => modal("ارجاع گزارش مهم", [{ name: "note", label: "توضیح برای مدیر سیستم", type: "textarea" }], "ارجاع", async (d) => { await api("POST", `/reports/dormitory/${r.id}/escalate`, d); reload(); }), "warn"));
+      const p = [act("مشاهده متن کامل", () => showDormReport(r.id), "ghost")];
+      if (supervisor && r.status === "SUBMITTED") p.push(act("بازبینی", () => modal("بازبینی گزارش", [{ name: "note", label: "یادداشت (اختیاری)", type: "textarea" }], "ثبت", async (d) => { await api("POST", `/reports/dormitory/${r.id}/review`, d); reload(); }), "ok"));
+      if (supervisor && r.status !== "ESCALATED") p.push(act("ارجاع به مدیر سیستم", () => modal("ارجاع گزارش مهم", [{ name: "note", label: "توضیح برای مدیر سیستم", type: "textarea" }], "ارجاع", async (d) => { await api("POST", `/reports/dormitory/${r.id}/escalate`, d); reload(); }), "warn"));
       return p;
     } },
-  ], list.items, "گزارشی ثبت نشده است.")));
+    ], list.items, "گزارشی ثبت نشده است."));
+    if (list.items.length < list.total) reportArea.append(act("گزارش‌های قدیمی‌تر", async () => {
+      const next = await api("GET", `/reports/dormitory?limit=50&page=${page + 1}`);
+      page++; list.items.push(...next.items); list.total = next.total; drawReports();
+    }, "ghost"));
+  };
+  box.append(card("دفتر گزارشات خوابگاه", reportArea));
+  drawReports();
 }
 
 /* ---------- Jalali (Persian) date helpers ---------- */
@@ -2756,7 +3056,7 @@ async function pShifts(box) {
         ], r.shifts, ""));
     };
     drawList();
-    box.append(card("برنامه‌ی نوبت‌کاری چرخشی",
+    box.append(foldCard("برنامه‌ی نوبت‌کاری چرخشی",
       h("p", { class: "muted" }, "متصدیان را به ترتیب نوبت انتخاب کنید. هر روز یک نفر نوبت دارد و با سه متصدی، هر نفر هر سه روز یک‌بار شیفت می‌شود (بین دو شیفت او دو روز فاصله است). نفر اول در «روز شروع» نوبت دارد."),
       h("div", { class: "row", style: "margin-bottom:10px" }, isMgr ? [h("label", {}, "خوابگاه: "), dormSel] : null, h("label", {}, "روز شروع اولین شیفت: "), fromIn, h("label", {}, "روز شروع آخرین شیفت: "), toIn),
       list,
@@ -2766,7 +3066,7 @@ async function pShifts(box) {
 
     const attOptions = [...selfOpt, ...attendants.map((u) => ({ value: u.id, label: fullName(u) + (u.isStudentWorker ? " (کار دانشجویی)" : "") + (isMgr && u.dormitoryId ? " — " + (dormName[u.dormitoryId] || "") : "") }))];
     const dormField = isMgr ? [{ name: "dormitoryId", label: "خوابگاه محل شیفت", type: "select", required: true, placeholder: "انتخاب", options: dorms.map((d) => ({ value: d.id, label: d.name })) }] : [];
-    box.append(card("شیفت تکی (استاندارد)",
+    box.append(foldCard("شیفت تکی (استاندارد)",
       h("p", { class: "muted" }, isMgr ? "مدیر سیستم می‌تواند متصدی را در هر خوابگاه دانشگاه (شیفت فوق‌العاده) بگذارد." : "برای شیفت فوق‌العاده در خوابگاه دیگر با مدیر سیستم هماهنگ کنید."),
       formEl([...dormField, { name: "userId", label: "متصدی", type: "select", required: true, placeholder: "انتخاب", options: attOptions },
         { name: "date", label: "روز شروع شیفت", type: "date", required: true }, { name: "note", label: "توضیح" }], "ثبت شیفت", async (d) => {
@@ -2775,7 +3075,7 @@ async function pShifts(box) {
         if (d.endsAt) d.endsAt = new Date(`${d.endsAt}:00+03:30`).toISOString();
         await api("POST", "/shifts", d); toast("شیفت ثبت شد"); reload();
       })));
-    box.append(card("شیفت با زمان دلخواه",
+    box.append(foldCard("شیفت با زمان دلخواه",
       formEl([...dormField, { name: "userId", label: "متصدی", type: "select", required: true, placeholder: "انتخاب", options: attOptions },
         { name: "startsAt", label: "شروع", type: "datetime-local", required: true }, { name: "endsAt", label: "پایان", type: "datetime-local", required: true }, { name: "note", label: "توضیح" }], "ثبت شیفت", async (d) => {
         if (!isMgr) d.dormitoryId = me.dormitoryId;
@@ -2788,7 +3088,7 @@ async function pShifts(box) {
       { name: "from", label: "از تاریخ", type: "date", required: true },
       { name: "to", label: "تا تاریخ", type: "date", required: true },
     ];
-    box.append(card("بازنشانی شیفت‌بندی در یک بازه",
+    box.append(foldCard("بازنشانی شیفت‌بندی در یک بازه",
       h("p", { class: "muted" }, "تمام شیفت‌های فعال در بازه انتخابی فقط در صورتی لغو گروهی می‌شوند که زمان شروع هیچ‌کدام نرسیده باشد و برای آن‌ها سابقه حضور ثبت نشده باشد. این عملیات سوابق را حذف فیزیکی نمی‌کند."),
       formEl(resetFields, "بررسی و بازنشانی برنامه", async (d) => {
         if (d.to < d.from) throw new Error("تاریخ پایان باید بعد از تاریخ شروع باشد");
@@ -2820,7 +3120,7 @@ async function pShifts(box) {
   const shiftListCard = card(canEdit ? "شیفت‌ها" : "شیفت‌های من", listFilterBox);
   const shiftTableHost = h("div");
   shiftListCard.append(shiftTableHost);
-  box.append(shiftListCard);
+  box.prepend(shiftListCard);
 
   const renderShiftRows = (items) => {
     shiftTableHost.innerHTML = "";
@@ -2992,7 +3292,7 @@ function followUpModal(r, after) {
 }
 
 async function pHealthItems(box) {
-  box.append(card("افزودن مورد به چک‌لیست بهداشت",
+  box.append(foldCard("افزودن مورد به چک‌لیست بهداشت",
     h("p", { class: "muted" }, "این فهرست را خود شما تعیین می‌کنید و برای بررسی بهداشت همه‌ی خوابگاه‌ها یکسان است. تغییر عناوین، سوابق قبلی را عوض نمی‌کند."),
     formEl([{ name: "title", label: "عنوان مورد بررسی", required: true }], "افزودن", async (d) => { await api("POST", "/health-checks/items", d); reload(); })));
   const items = await api("GET", "/health-checks/items");
@@ -3124,7 +3424,7 @@ async function downloadAttachment(a) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 const money = (v) => (v == null ? "—" : num(Number(v)) + " ریال");
-const MSTATUS_TAG = { PENDING_REP: "warn", PENDING_SUPERVISOR: "warn", SUBMITTED: "", APPROVED: "warn", REJECTED: "bad", IN_PROGRESS: "warn", FIXED: "warn", CLOSED: "ok" };
+const MSTATUS_TAG = { PENDING_REP: "warn", PENDING_SUPERVISOR: "warn", SUBMITTED: "warn", RETURNED_TO_SUPERVISOR: "bad", APPROVED: "warn", REJECTED: "bad", IN_PROGRESS: "warn", FIXED: "warn", CLOSED: "ok" };
 
 async function maintDetail(id, canUpload) {
   const [r, files] = await Promise.all([api("GET", `/maintenance/${id}`), api("GET", `/attachments?entity=MAINTENANCE&entityId=${id}`)]);
@@ -3139,8 +3439,9 @@ async function maintDetail(id, canUpload) {
     h("h3", { style: "margin-top:14px" }, "سابقه‌ی پیگیری"),
     table([
       { h: "زمان", f: (e) => fmt(e.createdAt) },
+      { h: "اقدام‌کننده", f: (e) => e.actor ? `${fullName(e.actor)} (${t("role", e.actorRole || e.actor.role)})` : "—" },
       { h: "تغییر", f: (e) => (e.fromStatus ? t("maintStatus", e.fromStatus) + " ← " : "") + t("maintStatus", e.toStatus) },
-      { h: "یادداشت", f: (e) => e.note || "—" },
+      { h: "توضیح / سابقه", f: (e) => e.note || "—" },
     ], r.events, ""),
     h("h3", { style: "margin-top:14px" }, "پیوست‌ها (PDF / عکس، حداکثر ۱۰ مگابایت)"),
     files.length ? table([{ h: "فایل", f: (a) => a.filename }, { h: "حجم", f: (a) => num(Math.max(1, Math.round(a.size / 1024))) + " کیلوبایت" }, { h: "", f: (a) => act("دانلود", () => downloadAttachment(a), "ghost") }], files, "") : h("p", { class: "muted" }, "پیوستی ثبت نشده است."),
@@ -3154,9 +3455,12 @@ async function maintDetail(id, canUpload) {
 }
 
 async function pMaintenance(box) {
-  const supervisor = me.role === "DORM_SUPERVISOR", manager = me.role === "SYSTEM_MANAGER";
-  const facility = ["FACILITIES", "GENERAL_AFFAIRS"].includes(me.role);
-  const canUpload = supervisor || manager || facility;
+  const supervisor = me.role === "DORM_SUPERVISOR";
+  const manager = ["SYSTEM_MANAGER", "SENIOR_ADMIN"].includes(me.role);
+  const generalAffairs = me.role === "GENERAL_AFFAIRS";
+  const facilities = me.role === "FACILITIES";
+  const canUpload = supervisor || generalAffairs || facilities;
+
   if (supervisor) {
     const kindSel = h("select", { style: "max-width:220px" }, opts("kindReq").map((o) => h("option", { value: o.value }, o.label)));
     const formBox = h("div");
@@ -3165,78 +3469,110 @@ async function pMaintenance(box) {
       const fields = [{ name: "title", label: "عنوان", required: true },
         ...(k === "REPAIR" ? [{ name: "category", label: "نوع تعمیرات", type: "select", required: true, placeholder: "انتخاب", options: opts("repairCat") }] : [{ name: "quantity", label: "تعداد", type: "number", min: 1 }]),
         { name: "description", label: "شرح", type: "textarea" }];
-      formBox.replaceChildren(formEl(fields, "ثبت درخواست", async (d) => { d.kind = k; await api("POST", "/maintenance", d); toast("درخواست ثبت شد؛ برای تأیید و برآورد به مدیر سیستم می‌رسد"); reload(); }));
+      formBox.replaceChildren(formEl(fields, "ثبت درخواست", async (d) => {
+        d.kind = k; await api("POST", "/maintenance", d);
+        toast("درخواست ثبت شد و مستقیماً برای اداره امور عمومی ارسال شد"); reload();
+      }));
     };
     kindSel.addEventListener("change", draw);
     box.append(card("درخواست جدید", h("div", { class: "row", style: "margin-bottom:12px" }, h("label", {}, "نوع درخواست: "), kindSel), formBox));
     draw();
-  } else if (!facility) {
-    const sum = await api("GET", "/reports/maintenance-summary");
-    const tot = sum.byStatus.reduce((a, x) => ({ n: a.n + x.count, est: a.est + x.estimatedCost, act: a.act + x.actualCost }), { n: 0, est: 0, act: 0 });
-    box.append(card("خلاصه‌ی هزینه‌ها",
-      h("div", { class: "grid", style: "margin-bottom:12px" }, [["کل درخواست‌ها", num(tot.n)], ["برآورد کل (ریال)", num(tot.est)], ["هزینه‌ی واقعی (ریال)", num(tot.act)]].map(([k, v]) => h("div", { class: "stat" }, h("b", {}, v), h("span", {}, k)))),
-      table([{ h: "وضعیت", f: (x) => tag(t("maintStatus", x.status), MSTATUS_TAG[x.status]) }, { h: "تعداد", f: (x) => num(x.count) }, { h: "برآورد (ریال)", f: (x) => num(x.estimatedCost) }, { h: "هزینه‌ی واقعی (ریال)", f: (x) => num(x.actualCost) }], sum.byStatus, "")));
   }
 
-  const status = h("select", { style: "max-width:200px" }, h("option", { value: "" }, "همه‌ی وضعیت‌ها"), opts("maintStatus").map((o) => h("option", { value: o.value }, o.label)));
+  const status = h("select", { style: "max-width:220px" }, h("option", { value: "" }, "همه‌ی وضعیت‌ها"), opts("maintStatus").map((o) => h("option", { value: o.value }, o.label)));
   const kind = h("select", { style: "max-width:160px" }, h("option", { value: "" }, "تعمیرات و تجهیزات"), opts("kindReq").map((o) => h("option", { value: o.value }, o.label)));
   const area = h("div");
   const load = async () => {
     area.innerHTML = "";
-    const qs = ["limit=50"];
+    const qs = ["limit=100"];
     if (status.value) qs.push("status=" + status.value);
     if (kind.value) qs.push("kind=" + kind.value);
     const r = await api("GET", "/maintenance?" + qs.join("&"));
     area.append(table([
-      { h: "تاریخ", f: (x) => fmtDay(x.createdAt) }, { h: "خوابگاه", f: (x) => x.dormitory?.name || "—" },
-      { h: "موضوع", f: (x) => h("div", {}, h("b", {}, x.title, x.urgent ? " " : "", x.urgent ? tag("فوری", "bad") : null), h("div", { class: "muted", style: "font-size:12px" }, t("kindReq", x.kind) + (x.category ? " — " + t("repairCat", x.category) : "") + (x.quantity ? " · " + num(x.quantity) + " عدد" : "") + (x.room ? " · اتاق " + x.room.number : x.requestedByStudentId ? " · فضای مشترک" : "") + (x.requestedByStudent ? " · دانشجو: " + fullName(x.requestedByStudent) : ""))) },
+      { h: "تاریخ", f: (x) => fmtDay(x.createdAt) },
+      { h: "خوابگاه", f: (x) => x.dormitory?.name || "—" },
+      { h: "موضوع", f: (x) => h("div", {}, h("b", {}, x.title, x.urgent ? " " : "", x.urgent ? tag("فوری", "bad") : null),
+        h("div", { class: "muted", style: "font-size:12px" }, t("kindReq", x.kind) + (x.category ? " — " + t("repairCat", x.category) : "") + (x.quantity ? " · " + num(x.quantity) + " عدد" : "") + (x.room ? " · اتاق " + x.room.number : x.requestedByStudentId ? " · فضای مشترک" : "") + (x.requestedByStudent ? " · دانشجو: " + fullName(x.requestedByStudent) : ""))) },
       { h: "وضعیت", f: (x) => tag(t("maintStatus", x.status), MSTATUS_TAG[x.status]) },
       { h: "ارجاع به", f: (x) => x.assignedTo ? fullName(x.assignedTo) : "—" },
-      { h: "هزینه (ریال)", f: (x) => h("div", { style: "font-size:12.5px" }, "برآورد: " + (x.estimatedCost != null ? num(Number(x.estimatedCost)) : "—"), h("br"), "واقعی: " + (x.actualCost != null ? num(Number(x.actualCost)) : "—")) },
+      { h: "برآورد (ریال)", f: (x) => x.estimatedCost != null ? num(Number(x.estimatedCost)) : "—" },
       { h: "", f: (x) => {
-        const p = [act("جزئیات", () => maintDetail(x.id, canUpload), "ghost")];
-        if (manager) {
-          if (x.status === "SUBMITTED") {
-            p.push(act("تأیید و برآورد", () => modal("برآورد هزینه", [{ name: "estimatedCost", label: "برآورد هزینه (ریال)", type: "number", required: true, min: 0 }, { name: "note", label: "یادداشت", type: "textarea" }], "تأیید", async (d) => { await api("POST", `/maintenance/${x.id}/approve`, d); load(); }), "ok"));
-            p.push(act("رد", () => modal("رد درخواست", [{ name: "note", label: "دلیل", type: "textarea" }], "رد", async (d) => { await api("POST", `/maintenance/${x.id}/reject`, d); load(); }), "bad"));
-          }
-          if (x.status === "APPROVED") p.push(act("شروع اجرا", async () => { await api("POST", `/maintenance/${x.id}/start`, {}); load(); }));
-          if (["APPROVED", "IN_PROGRESS"].includes(x.status)) p.push(act("اعلام رفع", () => modal("اعلام رفع", [{ name: "actualCost", label: "هزینه‌ی واقعی (ریال)", type: "number", min: 0 }, { name: "note", label: "توضیح", type: "textarea" }], "ثبت", async (d) => { await api("POST", `/maintenance/${x.id}/fix`, d); load(); }), "ok"));
+        const p = [act("جزئیات و گردش کار", () => maintDetail(x.id, canUpload), "ghost")];
+        if (generalAffairs && x.status === "SUBMITTED") {
+          p.push(act("تأیید و ثبت برآورد", () => modal("بررسی اداره امور عمومی", [
+            { name: "estimatedCost", label: "برآورد هزینه (ریال؛ در صورت نیاز)", type: "number", min: 0 },
+            { name: "note", label: "توضیح (اختیاری)", type: "textarea" }
+          ], "تأیید", async (d) => {
+            if (d.estimatedCost === "") delete d.estimatedCost;
+            await api("POST", `/maintenance/${x.id}/approve`, d);
+            toast("درخواست تأیید شد؛ اکنون آن را به تأسیسات ارجاع دهید"); load();
+          }), "ok"));
+          p.push(act("بازگشت برای اصلاح", () => modal("بازگشت به سرپرست", [
+            { name: "note", label: "دلیل و موارد لازم برای اصلاح", type: "textarea", required: true }
+          ], "بازگرداندن", async (d) => {
+            await api("POST", `/maintenance/${x.id}/return-to-supervisor`, d);
+            toast("درخواست برای اصلاح به سرپرست برگشت داده شد"); load();
+          }), "warn"));
+          p.push(act("رد درخواست", () => modal("رد درخواست", [
+            { name: "note", label: "دلیل رد", type: "textarea", required: true }
+          ], "رد", async (d) => { await api("POST", `/maintenance/${x.id}/reject`, d); load(); }), "bad"));
         }
-        if (manager && ["APPROVED", "IN_PROGRESS"].includes(x.status)) {
-          p.push(act(x.assignedTo ? "تغییر ارجاع" : x.kind === "REPAIR" ? "ارجاع به تاسیسات" : "ارجاع به امور عمومی", async () => {
-            const role = x.kind === "REPAIR" ? "FACILITIES" : "GENERAL_AFFAIRS";
-            const users = (await api("GET", `/users?role=${role}&limit=100`)).items.filter((u) => u.isActive);
-            if (!users.length) throw new Error("ابتدا از منوی «کاربران» نیروی " + t("role", role) + " تعریف کنید");
-            modal("ارجاع درخواست", [{ name: "userId", label: t("role", role), type: "select", required: true, placeholder: "انتخاب", options: users.map((u) => ({ value: u.id, label: fullName(u) })), value: x.assignedToId || "" }, { name: "note", label: "توضیح", type: "textarea" }], "ارجاع",
-              async (d) => { await api("POST", `/maintenance/${x.id}/assign`, d); toast("درخواست ارجاع شد"); load(); });
+        if (generalAffairs && x.status === "APPROVED") {
+          p.push(act("ارجاع به تأسیسات", async () => {
+            const users = (await api("GET", "/users?role=FACILITIES&limit=100")).items.filter((u) => u.isActive);
+            if (!users.length) throw new Error("ابتدا از منوی کاربران، نیروی تأسیسات تعریف کنید.");
+            modal("ارجاع به تأسیسات", [
+              { name: "userId", label: "کارشناس تأسیسات", type: "select", required: true, placeholder: "انتخاب", options: users.map((u) => ({ value: u.id, label: fullName(u) })) },
+              { name: "note", label: "توضیح ارجاع (اختیاری)", type: "textarea" }
+            ], "ارسال", async (d) => { await api("POST", `/maintenance/${x.id}/assign`, d); toast("درخواست به تأسیسات ارجاع شد"); load(); });
           }, "ok"));
         }
-        if (facility) {
-          if (x.status === "APPROVED") p.push(act("شروع اجرا", async () => { await api("POST", `/maintenance/${x.id}/start`, {}); load(); }));
-          if (["APPROVED", "IN_PROGRESS"].includes(x.status)) {
-            p.push(act("ثبت کار انجام‌شده", () => modal("کار انجام‌شده", [{ name: "note", label: "شرح کارهای انجام‌شده تا اینجا *", type: "textarea", required: true }], "ثبت", async (d) => { await api("POST", `/maintenance/${x.id}/note`, d); toast("ثبت شد"); load(); })));
-            p.push(act("اعلام رفع", () => modal("اعلام رفع", [{ name: "actualCost", label: "هزینه‌ی واقعی (ریال)", type: "number", min: 0 }, { name: "note", label: "توضیح نهایی", type: "textarea" }], "ثبت", async (d) => { await api("POST", `/maintenance/${x.id}/fix`, d); toast("رفع اعلام شد؛ منتظر تأیید سرپرست"); load(); }), "ok"));
-          }
+        if (facilities && x.status === "APPROVED") {
+          p.push(act("شروع عملیات", async () => { await api("POST", `/maintenance/${x.id}/start`, {}); load(); }, "ok"));
+        }
+        if (facilities && x.status === "IN_PROGRESS") {
+          p.push(act("ثبت گزارش کار", () => modal("گزارش عملیات", [
+            { name: "note", label: "شرح کارهای انجام‌شده", type: "textarea", required: true }
+          ], "ثبت", async (d) => { await api("POST", `/maintenance/${x.id}/note`, d); load(); })));
+          p.push(act("اعلام اتمام کار", () => modal("اتمام عملیات", [
+            { name: "actualCost", label: "هزینه واقعی (ریال؛ اختیاری)", type: "number", min: 0 },
+            { name: "note", label: "گزارش نهایی", type: "textarea", required: true }
+          ], "ثبت اتمام", async (d) => {
+            if (d.actualCost === "") delete d.actualCost;
+            await api("POST", `/maintenance/${x.id}/fix`, d);
+            toast("اتمام کار ثبت شد؛ منتظر تأیید نهایی سرپرست"); load();
+          }), "ok"));
         }
         if (supervisor && x.status === "PENDING_SUPERVISOR") {
-          p.push(act("تأیید و ارسال به مدیر سیستم", async () => { await api("POST", `/maintenance/${x.id}/supervisor-approve`, {}); toast("تأیید شد؛ برای مدیر سیستم ارسال شد"); load(); }, "ok"));
-          p.push(act("رد", () => modal("رد درخواست دانشجو", [{ name: "note", label: "دلیل (برای دانشجو نمایش داده می‌شود)", type: "textarea", required: true }], "رد", async (d) => { await api("POST", `/maintenance/${x.id}/supervisor-reject`, d); load(); }), "bad"));
+          p.push(act("تأیید و ارسال به امور عمومی", async () => { await api("POST", `/maintenance/${x.id}/supervisor-approve`, {}); load(); }, "ok"));
+          p.push(act("رد", () => modal("رد درخواست دانشجو", [
+            { name: "note", label: "دلیل رد", type: "textarea", required: true }
+          ], "رد", async (d) => { await api("POST", `/maintenance/${x.id}/supervisor-reject`, d); load(); }), "bad"));
+        }
+        if (supervisor && x.status === "RETURNED_TO_SUPERVISOR") {
+          p.push(act("اصلاح و ارسال مجدد", () => {
+            const fields = [{ name: "title", label: "عنوان", required: true, value: x.title },
+              ...(x.kind === "REPAIR" ? [{ name: "category", label: "نوع تعمیرات", type: "select", required: true, options: opts("repairCat"), value: x.category }] : [{ name: "quantity", label: "تعداد", type: "number", min: 1, value: x.quantity || 1 }]),
+              { name: "description", label: "شرح", type: "textarea", value: x.description || "" }];
+            modal("اصلاح درخواست برگشتی", fields, "اصلاح و ارسال", async (d) => {
+              await api("PATCH", `/maintenance/${x.id}`, d);
+              toast("نسخه اصلاح‌شده برای اداره امور عمومی ارسال شد"); load();
+            });
+          }, "ok"));
         }
         if (supervisor && x.status === "FIXED") {
-          p.push(act("تأیید رفع", async () => { await api("POST", `/maintenance/${x.id}/confirm`, {}); load(); }, "ok"));
-          p.push(act("هنوز رفع نشده", () => modal("بازگشایی", [{ name: "note", label: "چه چیزی هنوز مشکل دارد؟", type: "textarea" }], "ثبت", async (d) => { await api("POST", `/maintenance/${x.id}/reopen`, d); load(); }), "warn"));
+          p.push(act("تأیید نهایی سرپرست", async () => { await api("POST", `/maintenance/${x.id}/confirm`, {}); toast("درخواست بسته شد"); load(); }, "ok"));
+          p.push(act("هنوز مشکل برطرف نشده", () => modal("بازگشت به تأسیسات", [
+            { name: "note", label: "شرح مشکل باقی‌مانده", type: "textarea", required: true }
+          ], "بازگشایی", async (d) => { await api("POST", `/maintenance/${x.id}/reopen`, d); load(); }), "warn"));
         }
-        return manager ? kebab(p.map((button) => {
-          const label = button.textContent || "عملیات";
-          return [label, () => button.click()];
-        })) : p;
+        return manager ? p : p;
       } },
     ], r.items, "درخواستی ثبت نشده است."));
   };
   status.addEventListener("change", () => load().catch((e) => toast(e.message, "err")));
   kind.addEventListener("change", () => load().catch((e) => toast(e.message, "err")));
-  box.append(card("درخواست‌ها", h("div", { class: "row", style: "margin-bottom:10px" }, status, kind), area));
+  box.append(card("درخواست‌ها و گردش کار", h("div", { class: "row", style: "margin-bottom:10px" }, status, kind), area));
   await load();
 }
 
@@ -3244,7 +3580,7 @@ async function pMaintenance(box) {
 async function pChecklistTemplates(box) {
   const [dorms, tpls, svc] = await Promise.all([api("GET", "/dormitories?limit=100"), api("GET", "/checklists/templates"), api("GET", "/users?role=SERVICE_STAFF&limit=100")]);
   const dormName = Object.fromEntries(dorms.items.map((d) => [d.id, d.name]));
-  box.append(card("چک‌لیست جدید خدمات",
+  box.append(foldCard("چک‌لیست جدید خدمات",
     h("p", { class: "muted" }, "هر خط یک کار. نیروهای خدمات هر خوابگاه این فهرست را هر روز پر می‌کنند و برای تأیید به سرپرست تحویل می‌دهند."),
     formEl([
       { name: "name", label: "نام چک‌لیست (مثلاً نظافت روزانه)", required: true },
@@ -3263,7 +3599,7 @@ async function pChecklistTemplates(box) {
     { h: "", f: (x) => act(x.isActive ? "غیرفعال" : "فعال", async () => { await api("PATCH", `/checklists/templates/${x.id}/active`, { isActive: !x.isActive }); reload(); }, "warn") },
   ], tpls, "چک‌لیستی تعریف نشده است.")));
 
-  box.append(card("ماموریت جدید برای نیروی خدمات", formEl([
+  box.append(foldCard("ماموریت جدید برای نیروی خدمات", formEl([
     { name: "assigneeId", label: "نیروی خدمات", type: "select", required: true, placeholder: "انتخاب", options: svc.items.filter((u) => u.isActive).map((u) => ({ value: u.id, label: fullName(u) + (u.dormitoryId ? " — " + (dormName[u.dormitoryId] || "") : "") })) },
     { name: "title", label: "عنوان ماموریت", required: true }, { name: "dueAt", label: "مهلت انجام (اختیاری)", type: "datetime-local" },
     { name: "description", label: "شرح", type: "textarea" },
@@ -3499,7 +3835,7 @@ async function pFeedbackView(box) {
 /* ---------- shell ---------- */
 /* ---------- model room (اتاق نمونه) ---------- */
 async function pModelCriteria(box) {
-  box.append(card("افزودن معیار اتاق نمونه",
+  box.append(foldCard("افزودن معیار اتاق نمونه",
     h("p", { class: "muted" }, "این معیارها را شما تعیین می‌کنید و برای همه‌ی خوابگاه‌های دانشگاه یکسان است. هر سال سرپرست هر اتاق را در هر معیار از ۱ تا ۵ امتیاز می‌دهد. «وزن» (۱ تا ۵) میزان اهمیت معیار در امتیاز نهایی است."),
     formEl([
       { name: "title", label: "عنوان معیار (مثلاً نظافت و نظم)", required: true },
@@ -3645,8 +3981,9 @@ const MENUS = {
     { group: "مشاوره و گزارشات ارجاعی", items: [["pv", "برنامه حضور روانشناس", pVisits], ["esc", "گزارش‌های ارجاعی", pEscalated]] },
     { group: "پیام‌رسانی", items: [["tpl", "مدیریت قالب‌های پیام", pMsgTemplates], ["smscfg", "تنظیمات پیامک", pSmsSettings]] }],
   SYSTEM_MANAGER: [DASH,
+    ["waitlist", "لیست انتظار اسکان", pHousingWaitlist],
     { group: "کارکنان", items: [["users", "مدیریت کاربران", pUsers], ["leaves", "مرخصی‌ها", pLeaves], ["cl", "چک‌لیست خدمات و ماموریت‌ها", pChecklistTemplates]] },
-    { group: "دانشجویان", items: [["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["housingref", "معرفی دانشجو به خوابگاه", pHousingReferrals], ["guests", "معرفی‌نامه میهمان", pGuestVisits], ["discipline", "گزارشات انضباطی", pDiscipline], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
+    { group: "دانشجویان", items: [["englishnames", "اعمال کلی نام انگلیسی", pEnglishNamesBatch], ["residents", "آمار و جستجوی دانشجویان ساکن", pResidentsOverview], ["housingref", "معرفی دانشجو به خوابگاه", pHousingReferrals], ["guests", "معرفی‌نامه میهمان", pGuestVisits], ["discipline", "گزارشات انضباطی", pDiscipline], ["attview", "حضور و غیاب", pAttendView], ["late", "تأخیر ورود دانشجویان", pLateArrivals], ["fb", "نظرات دانشجویان", pFeedbackView]] },
     { group: "مدیریت شیفت و کارکرد", items: [["shifts", "برنامه‌ریزی و مدیریت شیفت‌ها", pShifts], ["shiftact", "حضور و فعالیت در شیفت", pShiftActivity], ["work", "اضافه‌کاری و کارکرد ماهانه", pWork], ["shiftcfg", "تنظیمات قوانین شیفت و تعطیلات", pShiftSettings]] },
     { group: "خوابگاه‌ها", items: [["dorms", "خوابگاه‌ها", pDorms], ["maint", "تعمیرات و تجهیزات", pMaintenance], ["vac", "ظرفیت خالی", pVacancy], ["esc", "گزارش‌های ارجاعی", pEscalated], ["pv", "برنامه حضور روانشناس", pVisits]] },
     { group: "بهداشت خوابگاه", items: [["hlist", "بررسی‌های بهداشت", pHealthList], ["halerts", "هشدارهای بهداشتی", pHealthAlerts]] },
@@ -3674,7 +4011,125 @@ const MENUS = {
   PSYCHOLOGIST: [DASH, ["refs", "پرونده‌های ارجاعی", pReferrals], ["mypres", "برنامه و حضور من", pPsychPresence], ["inbox", "صندوق پیام", pInbox]],
   HEALTH_LIAISON: [DASH, ["hinspect", "بررسی بهداشت", pHealthInspect], ["hitems", "عناوین چک‌لیست", pHealthItems], ["hlist", "سوابق بررسی", pHealthList], ["halerts", "وضعیت رفع موارد", pHealthAlerts], ["inbox", "صندوق پیام", pInbox]],
 };
+// Navigation order only. Page definitions and role access remain in MENUS.
+const MENU_ORDER = {
+  SYSTEM_MANAGER: [
+    [null, "", ["dash"]],
+    ["امور جاری", "📋", ["waitlist", "housingref", "vac"]],
+    ["دانشجویان", "🎓", ["residents", "attview", "late", "discipline", "guests", "fb"]],
+    ["خوابگاه‌ها", "🏢", ["dorms", "maint"]],
+    ["کارکنان", "👥", ["users", "leaves", "cl"]],
+    ["مدیریت شیفت و کارکرد", "📅", ["shifts", "shiftact", "work"]],
+    ["بهداشت خوابگاه", "🩺", ["halerts", "hlist"]],
+    ["مشاوره", "🧠", ["esc", "pv"]],
+    ["اتاق نمونه", "🏆", ["mrs", "mrc"]],
+    ["پیام‌رسانی", "💬", ["msgnew", "msgs"]],
+    ["تنظیمات", "⚙️", ["shiftcfg", "englishnames"]],
+  ],
+  DORM_SUPERVISOR: [
+    [null, "", ["dash", "pres"]],
+    ["امور روزانه", "📋", ["reports", "attview"]],
+    ["امور دانشجویان", "🎓", ["residents", "housingref", "late", "discipline", "guests"]],
+    ["مدیریت شیفت و کارکرد", "📅", ["shifts", "shiftact"]],
+    ["نگهداری خوابگاه", "🔧", ["maint", "halerts", "hlist"]],
+    ["مدیریت کارکنان", "👥", ["staff", "leaves", "clr", "work"]],
+    ["مشاوره", "🧠", ["refs", "pv"]],
+    ["پیام‌رسانی", "💬", ["inbox", "msgnew", "msgs"]],
+    ["تعاریف پایه و ارزیابی", "⚙️", ["struct", "students", "mr"]],
+  ],
+  ATTENDANT: [
+    [null, "", ["dash", "pres", "att", "reports", "late"]],
+    ["شیفت‌ها و درخواست‌ها", "📅", ["shifts", "leaves", "pv"]],
+    ["مشاوره", "🧠", ["refs"]],
+    ["پیام‌رسانی", "💬", ["inbox", "msgnew", "msgs"]],
+  ],
+  SERVICE_STAFF: [[null, "", ["dash", "cl", "pres", "leaves", "inbox"]]],
+  PSYCHOLOGIST: [[null, "", ["dash", "refs", "mypres", "inbox"]]],
+  GENERAL_AFFAIRS: [[null, "", ["dash", "maint"]]],
+  FACILITIES: [[null, "", ["dash", "maint", "inbox"]]],
+  HEALTH_LIAISON: [[null, "", ["dash", "hinspect", "halerts", "hlist", "hitems", "inbox"]]],
+  COUNSELING: [[null, "", ["dash", "refs", "psy", "psychs", "perf", "msgnew", "msgs"]]],
+  STUDENT: [[null, "", ["home", "new", "prop", "fb"]]],
+};
+function orderedMenu(role) {
+  const original = MENUS[role] || [DASH];
+  const order = MENU_ORDER[role];
+  if (!order) return original;
+  const pages = original.flatMap(e => e.group ? e.items : [e]);
+  const remaining = new Map(pages.map(page => [page[0], page]));
+  const result = [];
+  for (const [group, icon, ids] of order) {
+    const items = [];
+    for (const id of ids) {
+      if (remaining.has(id)) { items.push(remaining.get(id)); remaining.delete(id); }
+    }
+    if (group && items.length) result.push({ group, icon, items });
+    else result.push(...items);
+  }
+  // Keep newly added pages visible even before their order is configured.
+  result.push(...remaining.values());
+  return result;
+}
+const MENU_ICONS = {
+  dash: "🏠", home: "🏠", new: "➕", prop: "👥", fb: "💬", att: "✅",
+  reports: "📋", late: "🕒", shifts: "📅", leaves: "🌿", cl: "✅",
+  refs: "🧠", maint: "🔧", inbox: "📥", hinspect: "🩺", hitems: "📋",
+  hlist: "📋", halerts: "⚠️", users: "👥", residents: "🎓", waitlist: "📋",
+  housingref: "📄", pres: "🟢", mypres: "🟢",
+};
 let current = "dash";
+let presenceNavRequest = 0;
+let presenceActionBusy = false;
+async function runPresenceAction(openDetails) {
+  if (presenceActionBusy) return;
+  presenceActionBusy = true;
+  try {
+    const cur = await api("GET", "/presence/me");
+    // Psychologists choose their dormitory on the existing presence page.
+    if (!cur && me.role === "PSYCHOLOGIST") { openDetails(); return; }
+    const qrToken = await scanAttendanceQr();
+    if (!qrToken) return;
+    const location = await getFreshFix();
+    await api("POST", cur ? "/presence/check-out" : "/presence/check-in", {
+      qrToken, location, clientTime: new Date().toISOString(),
+    });
+    toast(cur ? "خروج با موفقیت ثبت شد" : "حضور با موفقیت ثبت شد");
+    await refreshPresenceNav();
+    reload();
+  } catch (e) {
+    toast(e.message || "ثبت حضور و خروج انجام نشد", "err");
+  } finally {
+    presenceActionBusy = false;
+  }
+}
+async function refreshPresenceNav() {
+  const cards = document.querySelectorAll(".presence-nav-card");
+  if (!cards.length) return;
+  const request = ++presenceNavRequest;
+  try {
+    const cur = await api("GET", "/presence/me");
+    if (request !== presenceNavRequest) return;
+    cards.forEach((card) => {
+      card.classList.toggle("is-present", !!cur);
+      card.querySelector(".presence-nav-status").textContent = cur ? "وضعیت: حاضر" : "وضعیت: حضور ثبت نشده";
+      card.querySelector(".presence-nav-time").textContent = cur?.checkInAt ? "ساعت ورود: " + new Intl.DateTimeFormat("fa-IR", { timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date(cur.checkInAt)) : "";
+      const button = card.querySelector("button.presence-action");
+      button.classList.toggle("is-present", !!cur);
+      button.textContent = cur ? "ثبت خروج" : "ثبت حضور";
+      button.disabled = false;
+    });
+  } catch {
+    cards.forEach(card => { card.querySelector(".presence-nav-status").textContent = "وضعیت حضور در دسترس نیست"; });
+  }
+}
+function presenceNavCard(openDetails) {
+  return h("section", { class: "presence-nav-card", "aria-label": "حضور من" },
+    h("strong", {}, "حضور من"),
+    h("div", { class: "presence-nav-status", "aria-live": "polite" }, "در حال دریافت وضعیت…"),
+    h("div", { class: "presence-nav-time" }),
+    h("button", { type: "button", class: "presence-action", disabled: true, onclick: () => runPresenceAction(openDetails) }, "ثبت حضور"),
+    h("button", { type: "button", class: "presence-details", onclick: openDetails }, "جزئیات حضور"));
+}
 
 /* ---------- header menu: change password / help / about / contact ---------- */
 // Fill these in with the real organisation details; empty values are simply not shown.
@@ -3714,6 +4169,54 @@ const showAbout = () => showInfo("درباره‌ی ما", h("p", {}, APP_INFO.a
 function showChangelog() {
   const sections = [
     {
+      title: "به‌روزرسانی‌های اخیر — ظاهر و دسترسی به منوها",
+      items: [
+        "فونت رابط کاربری و فرم‌های چاپی به وزیرمتن تغییر کرد. فایل فونت در سامانه نگهداری می‌شود.",
+        "منوها بر اساس نقش و اولویت کارهای روزمره بازچینی شدند. تنظیمات و تعاریف پایه در انتهای گروه‌ها قرار گرفتند.",
+        "داشبورد برای مدیر سیستم و سرپرست به‌صورت پیش‌فرض انتخاب می‌شود و گروه شیفت هنگام ورود بسته است.",
+        "کارت حضور من در پایین منوی کناری وضعیت حضور، ساعت ورود و دکمه ثبت حضور یا خروج را نشان می‌دهد.",
+        "در موبایل کارت حضور پس از منوهای اصلی و پیش از مشخصات کاربر و گزینه‌های حساب قرار دارد.",
+        "خطای نمایش منوها و خطای باز شدن فرم ثبت دستی حضور در صفحه فعالیت شیفت اصلاح شد."
+      ]
+    },
+    {
+      title: "بهبود نمایش در موبایل",
+      items: [
+        "فرم‌های کم‌استفاده ثبت در صفحات کاربر، دانشجو، خوابگاه، دانشگاه، ساختمان و چند بخش مدیریتی به‌صورت کشویی نمایش داده می‌شوند.",
+        "جدول شیفت‌ها در ابتدای صفحه قرار گرفت. فرم‌های برنامه چرخشی، شیفت تکی، زمان دلخواه و بازنشانی به‌صورت کشویی باز می‌شوند.",
+        "عنوان فرم‌های کشویی با علامت مثبت و رنگ ملایم مشخص شده است."
+      ]
+    },
+    {
+      title: "صف انتظار اسکان",
+      items: [
+        "مدیر سیستم می‌تواند متقاضیان اسکان را با مشخصات، اولویت، امتیاز و اطلاعات معرف ثبت و ویرایش کند.",
+        "فهرست متقاضیان بر اساس وضعیت، جنسیت، اولویت، امتیاز و سایر فیلترها قابل جستجو است.",
+        "سوابق تماس و پیگیری در پرونده متقاضی ثبت می‌شود و امکان صدور معرفی‌نامه از پرونده فراهم است.",
+        "خطای باز شدن فرم ثبت متقاضی جدید اصلاح شد."
+      ]
+    },
+    {
+      title: "نام انگلیسی و اطلاعات دانشجویان",
+      items: [
+        "تبدیل نام فارسی به انگلیسی و فهرست نام‌ها بهبود یافت. تولید نام هنگام خروج از کادر انجام می‌شود.",
+        "اصلاح دستی و پاک کردن نام انگلیسی در فرم حفظ می‌شود. تغییر نام فارسی، مقدار دستی انگلیسی را بازنویسی نمی‌کند.",
+        "پردازش گروهی فقط فیلدهای انگلیسی خالی را تکمیل می‌کند و پیشرفت و تعداد نتیجه‌ها را نمایش می‌دهد.",
+        "ستون‌های نام و نام خانوادگی انگلیسی در خروجی Excel و CSV دانشجویان اضافه شدند.",
+        "ویرایش کد ملی دانشجو در صفحه سرپرست همراه با بررسی اعتبار کد ملی فراهم شد."
+      ]
+    },
+    {
+      title: "گزارش‌ها، حضور و غیاب و تعمیرات",
+      items: [
+        "مشاهده سوابق حضور و غیاب روزهای گذشته برای متصدیان و سرپرست فراهم شد.",
+        "امکان مشاهده متن کامل گزارش در کنار هر گزارش و نمایش نشانگر بارگذاری فهرست گزارش‌ها اضافه شد.",
+        "روند تعمیرات و تجهیزات از ثبت یا تأیید سرپرست به امور عمومی، ارجاع به تأسیسات، تأیید انجام کار و تأیید نهایی سرپرست تنظیم شد.",
+        "امکان پیگیری روند درخواست تعمیرات و تجهیزات برای مدیر سیستم فراهم شد.",
+        "فرایند اسکن QR حضور و خروج برای شرایط نبود دسترسی دوربین راهنمایی نمایش می‌دهد."
+      ]
+    },
+    {
       title: "نسخه ۱.۴ — حضور و غیاب با QR",
       items: [
         "برای هر خوابگاه یک کد QR ثابت تعریف می‌شود و همان کد برای اعلام حضور و اعلام خروج کارکنان استفاده می‌شود.",
@@ -3744,7 +4247,7 @@ function showChangelog() {
       ]
     },
     {
-      title: "نسخه فعلی — دفترچه اطلاعات دانشجویان با فایل اکسل",
+      title: "دفترچه اطلاعات دانشجویان با فایل اکسل",
       items: [
         "مدیر ارشد می‌تواند فایل اکسل یا CSV مرجع اطلاعات دانشجویان را برای دانشگاه بارگذاری کند؛ فایل جدید جایگزین کامل فایل قبلی می‌شود.",
         "اطلاعات فایل مرجع مستقیماً به فهرست دانشجویان سامانه وارد نمی‌شود؛ فایل فقط برای جستجو و تکمیل فرم استفاده می‌شود.",
@@ -3836,10 +4339,16 @@ async function supHasShift() {
 }
 
 let timersOn = false;
+function pageLoadingIndicator() {
+  return h("div", { class: "page-loading", role: "status", "aria-live": "polite" },
+    h("span", { class: "page-loading-ring", "aria-hidden": "true" }),
+    h("span", {}, "در حال بارگذاری اطلاعات، لطفاً صبر کنید…"));
+}
 async function render() {
   const app = document.getElementById("app");
   app.innerHTML = "";
   if (!token) return renderLogin(app);
+  app.append(pageLoadingIndicator());
   if (!me) {
     try { me = await rawFetch("GET", "/auth/me"); localStorage.setItem("mad_me", JSON.stringify(me)); }
     catch (e) {
@@ -3848,7 +4357,7 @@ async function render() {
       else { token = null; localStorage.removeItem("mad_token"); return renderLogin(app); }
     }
   }
-  let entries = MENUS[me.role] || [DASH];
+  let entries = orderedMenu(me.role);
   if (me.role === "DORM_SUPERVISOR" && !(await supHasShift())) entries = entries.filter((e) => e.group || e[0] !== "att");
   const menu = entries.flatMap((e) => (e.group ? e.items : [e])); // flat list of pages; groups only affect the sidebar
   if (!menu.find((m) => m[0] === current)) current = menu[0][0];
@@ -3856,6 +4365,7 @@ async function render() {
   const mobileBackdrop = h("div", { class: "mobile-nav-backdrop", onclick: () => { nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); } });
   const nav = h("nav", { class: "app-nav" });
   const toggleMobileNav = h("button", { type: "button", class: "mobile-nav-toggle btn ghost", "aria-label": "باز کردن منو", onclick: () => { nav.classList.toggle("open"); mobileBackdrop.classList.toggle("open"); } }, "☰");
+  app.replaceChildren();
   app.append(
     h("header", {}, h("div", { class: "brand" }, logo(36), h("h1", {}, "ماد"), h("span", { class: "who" }, "مدیریت اسکان دانشجویی" + (me.universityName ? " — " + me.universityName : ""))), statusBox,
       h("span", { class: "who" }, `${fullName(me)} · ${t("role", me.role)}`), toggleMobileNav, menuButton()),
@@ -3864,9 +4374,16 @@ async function render() {
       nav,
       content));
   nav.replaceChildren(...entries.flatMap((e) => {
-        const btn = ([id, title], sub, hidden) => h("button", { class: (id === current ? "on" : "") + (sub ? " sub" : "") + (hidden ? " hide" : "") + (me.role === "ATTENDANT" && id === "pres" ? " presence-emphasis" : ""), onclick: () => { current = id; nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); render(); } }, title);
-        if (!e.group) return [btn(e, false)];
-        const open = e.items.some((m) => m[0] === current) || (current === "dash" && ["SYSTEM_MANAGER", "DORM_SUPERVISOR"].includes(me.role) && e.group === "مدیریت شیفت و کارکرد"); // show shift tools by default for shift managers
+        const btn = ([id, title], sub, hidden) => {
+          const isPresence = ["DORM_SUPERVISOR", "ATTENDANT", "SERVICE_STAFF", "PSYCHOLOGIST"].includes(me.role) && ["pres", "mypres"].includes(id);
+          const openDetails = () => { current = id; nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); render(); };
+          return h("button", { class: (id === current ? "on" : "") + (sub ? " sub" : "") + (hidden ? " hide" : "") + (isPresence ? " presence-action" : ""), onclick: () => isPresence ? runPresenceAction(openDetails) : openDetails() }, isPresence ? "حضور من" : title);
+        };
+        if (!e.group) {
+          const presencePage = ["pres", "mypres"].includes(e[0]) && ["DORM_SUPERVISOR", "ATTENDANT", "SERVICE_STAFF", "PSYCHOLOGIST"].includes(me.role);
+          return presencePage ? [] : [btn(e, false)];
+        }
+        const open = e.items.some((m) => m[0] === current);
         const subs = e.items.map((m) => btn(m, true, !open));
         const arrow = h("span", { class: "ar" }, open ? "▾" : "◂");
         const head = h("button", { type: "button", class: "ng" + (open ? " cur" : ""), "aria-expanded": String(open), onclick: (ev) => {
@@ -3878,11 +4395,32 @@ async function render() {
         } }, e.group, arrow);
         return [head, ...subs];
       }));
+  // Presence follows the main navigation and precedes account options.
+  if (["DORM_SUPERVISOR", "ATTENDANT", "SERVICE_STAFF", "PSYCHOLOGIST"].includes(me.role)) {
+    const presencePage = menu.find(page => ["pres", "mypres"].includes(page[0]));
+    if (presencePage) nav.append(presenceNavCard(() => {
+      current = presencePage[0]; nav.classList.remove("open"); mobileBackdrop.classList.remove("open"); render();
+    }));
+  }
   nav.append(mobileAccountArea());
+  refreshPresenceNav();
+  let loadVersion = 0;
   rerender = async () => {
-    content.innerHTML = "";
+    const version = ++loadVersion;
     const page = menu.find((m) => m[0] === current)[2];
-    try { await page(content); } catch (e) { content.append(card("خطا", h("p", { style: "color:var(--bad)" }, e.message))); }
+    const body = h("div");
+    content.setAttribute("aria-busy", "true");
+    content.replaceChildren(pageLoadingIndicator());
+    try {
+      await page(body);
+    } catch (e) {
+      body.append(card("خطا", h("p", { style: "color:var(--bad)" }, e.message)));
+    } finally {
+      if (version === loadVersion) {
+        content.replaceChildren(body);
+        content.setAttribute("aria-busy", "false");
+      }
+    }
   };
   rerender();
   updateStatus();
